@@ -70,7 +70,7 @@ jobs:
 
       - name: Resolve fleet compiler
         id: compiler
-        uses: codeandsolder/ci-workflows/.github/actions/resolve-rust-toolchain@e729629bbe50587a859aecc7da8d606878490e88 # main
+        uses: codeandsolder/ci-workflows/.github/actions/resolve-rust-toolchain@6aa61ce68db7fd51373626c15e9cefd7d96404b9 # main
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
@@ -82,7 +82,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Setup canonical sccache
-        uses: codeandsolder/ci-workflows/.github/actions/setup-sccache@e729629bbe50587a859aecc7da8d606878490e88 # main
+        uses: codeandsolder/ci-workflows/.github/actions/setup-sccache@6aa61ce68db7fd51373626c15e9cefd7d96404b9 # main
         with:
           rust-toolchain: ${{ steps.compiler.outputs.channel }}
 
@@ -131,4 +131,4 @@ jobs:
 
       - name: Finalize mandatory sccache
         if: always()
-        uses: codeandsolder/ci-workflows/.github/actions/finalize-sccache@e729629bbe50587a859aecc7da8d606878490e88 # main
+        uses: codeandsolder/ci-workflows/.github/actions/finalize-sccache@6aa61ce68db7fd51373626c15e9cefd7d96404b9 # main
