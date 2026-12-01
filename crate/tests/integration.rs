@@ -6,25 +6,14 @@
 //!
 //! To run: `cargo test --release -p occt-wasm --test integration`
 
-use std::sync::OnceLock;
-
 use occt_wasm::wasmtime::{Engine, Module, StoreLimitsBuilder};
 use occt_wasm::{
-    CurveGeometry, DocumentHandle, OcctError, OcctKernel, ShapeHandle, SurfaceData, Vec3,
+    CurveGeometry, DocumentHandle, OcctError, OcctKernel, OcctResult, ShapeHandle, SurfaceData,
+    Vec3,
 };
 
-/// Compile once per integration-test process; every kernel has its own store.
-fn shared_module() -> &'static Module {
-    static MODULE: OnceLock<Module> = OnceLock::new();
-    MODULE.get_or_init(|| {
-        let engine = Engine::new(&OcctKernel::engine_config()).expect("create WASM engine");
-        OcctKernel::compile(&engine).expect("compile embedded OCCT module")
-    })
-}
-
-fn kernel() -> OcctKernel {
-    OcctKernel::from_module(shared_module()).expect("instantiate embedded OCCT module")
-}
+mod common;
+use common::{kernel, shared_module};
 
 #[test]
 #[cfg_attr(
@@ -32,7 +21,7 @@ fn kernel() -> OcctKernel {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn kernel_init_and_drop() {
-    let _kernel = kernel();
+    let _kernel = kernel().expect("instantiate embedded OCCT module");
     // Kernel initializes and drops cleanly
 }
 
@@ -53,7 +42,7 @@ fn new_compiles_its_own_module() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn one_module_serves_independent_kernels() {
-    let module = shared_module();
+    let module = shared_module().expect("compile embedded OCCT module");
     let mut a = OcctKernel::from_module(module).unwrap();
     let mut b = OcctKernel::from_module(module).unwrap();
     let in_a = a.make_box(1.0, 2.0, 3.0).unwrap();
@@ -74,7 +63,7 @@ fn one_module_serves_independent_kernels() {
     reason = "test round-trips a module serialized in this process using the same engine configuration"
 )]
 fn serialized_module_instantiates() {
-    let module = shared_module();
+    let module = shared_module().expect("compile embedded OCCT module");
     let bytes = module.serialize().unwrap();
     let engine = Engine::new(&OcctKernel::engine_config()).unwrap();
     // SAFETY: the bytes come from `Module::serialize` in this process, on an
@@ -91,7 +80,7 @@ fn serialized_module_instantiates() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn memory_limit_below_initial_memory_fails_instantiation() {
-    let module = shared_module();
+    let module = shared_module().expect("compile embedded OCCT module");
     let limits = StoreLimitsBuilder::new().memory_size(64 << 20).build();
     match OcctKernel::from_module_with_limiter(module, limits) {
         Err(OcctError::MemoryLimit { current, requested }) => {
@@ -109,7 +98,7 @@ fn memory_limit_below_initial_memory_fails_instantiation() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn memory_limit_stops_the_call_that_exceeds_it() {
-    let module = shared_module();
+    let module = shared_module().expect("compile embedded OCCT module");
     let cap = 160 << 20;
     let limits = StoreLimitsBuilder::new().memory_size(cap).build();
     let mut kernel = OcctKernel::from_module_with_limiter(module, limits).unwrap();
@@ -140,7 +129,7 @@ fn memory_limit_stops_the_call_that_exceeds_it() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn make_box() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     assert!(shape.id() > 0);
 }
@@ -151,7 +140,7 @@ fn make_box() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn box_volume() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let vol = kernel.get_volume(shape).unwrap();
     assert!((vol - 6000.0).abs() < 1.0, "expected ~6000, got {vol}");
@@ -163,7 +152,7 @@ fn box_volume() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn fuse_two_boxes() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let a = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let b = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let result = kernel.fuse(a, b).unwrap();
@@ -178,7 +167,7 @@ fn fuse_two_boxes() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn cut_operation() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let box_shape = kernel.make_box(20.0, 20.0, 20.0).unwrap();
     let sphere = kernel.make_sphere(5.0).unwrap();
     let result = kernel.cut(box_shape, sphere).unwrap();
@@ -193,7 +182,7 @@ fn cut_operation() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn bounding_box() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let bbox = kernel.get_bounding_box(shape, true).unwrap();
     assert!((bbox.min.x).abs() < 0.01);
@@ -210,7 +199,7 @@ fn bounding_box() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn bounding_box_loose_contains_precise() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let bbox = kernel.get_bounding_box_loose(shape, false).unwrap();
     assert!((bbox.min.x).abs() < 0.01);
@@ -232,7 +221,7 @@ fn bounding_box_loose_contains_precise() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn tessellate_box() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let mesh = kernel.tessellate(shape, 0.1, 0.5).unwrap();
     // A box has at least 8 vertices and 12 triangles
@@ -255,7 +244,7 @@ fn tessellate_box() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn step_roundtrip() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let step_data = kernel.export_step(shape).unwrap();
     assert!(step_data.contains("STEP"), "expected STEP format data");
@@ -274,7 +263,7 @@ fn step_roundtrip() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn brep_binary_roundtrip() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let bytes = kernel.export_brep_binary(shape).unwrap();
     let restored = kernel.import_brep_binary(&bytes).unwrap();
@@ -288,16 +277,18 @@ fn brep_binary_roundtrip() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn stl_binary_roundtrip() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
     let bytes = kernel.export_stl_binary(shape, 0.5).unwrap();
     let triangles = u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize;
     assert_eq!(triangles, 12);
     assert_eq!(bytes.len(), 84 + triangles * 50);
-    for facet in bytes[84..].chunks_exact(50) {
+    for facet in bytes[84..].as_chunks::<50>().0 {
         let mut normal: Vec<f32> = facet[..12]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()).abs())
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_le_bytes(c).abs())
             .collect();
         normal.sort_by(f32::total_cmp);
         assert_eq!(normal, [0.0, 0.0, 1.0], "facet normal bytes must survive");
@@ -316,7 +307,7 @@ fn stl_binary_roundtrip() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn make_cylinder_and_query() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cyl = kernel.make_cylinder(5.0, 10.0).unwrap();
     let vol = kernel.get_volume(cyl).unwrap();
     let expected = std::f64::consts::PI * 25.0 * 10.0;
@@ -332,7 +323,7 @@ fn make_cylinder_and_query() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn make_sphere_surface_area() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let sphere = kernel.make_sphere(5.0).unwrap();
     let area = kernel.get_surface_area(sphere).unwrap();
     let expected = 4.0 * std::f64::consts::PI * 25.0;
@@ -348,7 +339,7 @@ fn make_sphere_surface_area() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn release_shape() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(1.0, 1.0, 1.0).unwrap();
     kernel.release(shape).unwrap();
     // After release, the handle is invalid
@@ -360,7 +351,7 @@ fn release_shape() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn get_shape_type() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let shape_type = kernel.get_shape_type(shape).unwrap();
     assert_eq!(shape_type, "solid", "box should be a solid");
@@ -372,7 +363,7 @@ fn get_shape_type() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn get_sub_shapes() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let faces = kernel.get_sub_shapes(shape, "face").unwrap();
     assert_eq!(faces.len(), 6, "box should have 6 faces");
@@ -384,7 +375,7 @@ fn get_sub_shapes() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn sub_shape_count_and_hashes() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let shape = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     assert_eq!(kernel.sub_shape_count(shape, "face").unwrap(), 6);
     let hashes = kernel.sub_shape_hashes(shape, "face", 1_000_000).unwrap();
@@ -397,7 +388,7 @@ fn sub_shape_count_and_hashes() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn checkpoint_release_since() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let _keep = kernel.make_box(1.0, 1.0, 1.0).unwrap();
     let mark = kernel.checkpoint().unwrap();
     let _a = kernel.make_box(2.0, 2.0, 2.0).unwrap();
@@ -414,7 +405,7 @@ fn checkpoint_release_since() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn extrude_rectangle() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let rect = kernel.make_rectangle(10.0, 20.0).unwrap();
     let solid = kernel.extrude(rect, 0.0, 0.0, 5.0).unwrap();
     let vol = kernel.get_volume(solid).unwrap();
@@ -430,7 +421,7 @@ fn extrude_rectangle() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn sweep_oriented_auxiliary_keeps_planes_exact() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let corners = [
         (-2.0, -2.0),
         (2.0, -2.0),
@@ -482,7 +473,7 @@ fn sweep_oriented_auxiliary_keeps_planes_exact() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn helix_handedness_mirrors_across_the_axis_plane() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // One turn: pitch 5, height 5, radius 3 about +Z through the origin.
     let mut quarter_turn = |left_handed: bool| {
         let wire = kernel
@@ -519,28 +510,26 @@ fn helix_handedness_mirrors_across_the_axis_plane() {
 }
 
 /// An XCAF document with a named, coloured housing and one gear component.
-fn housing_with_gear(kernel: &mut OcctKernel) -> (DocumentHandle, i32, i32) {
-    let doc = kernel.xcaf_new_document().unwrap();
-    let housing = kernel.make_box(20.0, 20.0, 20.0).unwrap();
-    let gear = kernel.make_cylinder(5.0, 10.0).unwrap();
-    let root = kernel.xcaf_add_shape(doc, housing).unwrap();
-    kernel.xcaf_set_name(doc, root, "housing").unwrap();
-    kernel.xcaf_set_color(doc, root, 0.8, 0.2, 0.1).unwrap();
-    let comp = kernel
-        .xcaf_add_component(occt_wasm::XcafAddComponentRequest {
-            doc_id: doc,
-            parent_label_id: root,
-            shape_id: gear,
-            tx: 10.0,
-            ty: 0.0,
-            tz: 5.0,
-            rx: 0.0,
-            ry: 0.0,
-            rz: 0.0,
-        })
-        .unwrap();
-    kernel.xcaf_set_name(doc, comp, "gear-1").unwrap();
-    (doc, root, comp)
+fn housing_with_gear(kernel: &mut OcctKernel) -> OcctResult<(DocumentHandle, i32, i32)> {
+    let doc = kernel.xcaf_new_document()?;
+    let housing = kernel.make_box(20.0, 20.0, 20.0)?;
+    let gear = kernel.make_cylinder(5.0, 10.0)?;
+    let root = kernel.xcaf_add_shape(doc, housing)?;
+    kernel.xcaf_set_name(doc, root, "housing")?;
+    kernel.xcaf_set_color(doc, root, 0.8, 0.2, 0.1)?;
+    let comp = kernel.xcaf_add_component(occt_wasm::XcafAddComponentRequest {
+        doc_id: doc,
+        parent_label_id: root,
+        shape_id: gear,
+        tx: 10.0,
+        ty: 0.0,
+        tz: 5.0,
+        rx: 0.0,
+        ry: 0.0,
+        rz: 0.0,
+    })?;
+    kernel.xcaf_set_name(doc, comp, "gear-1")?;
+    Ok((doc, root, comp))
 }
 
 #[test]
@@ -549,8 +538,8 @@ fn housing_with_gear(kernel: &mut OcctKernel) -> (DocumentHandle, i32, i32) {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn xcaf_document_assembly() {
-    let mut kernel = kernel();
-    let (doc, _, comp) = housing_with_gear(&mut kernel);
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, _, comp) = housing_with_gear(&mut kernel).unwrap();
 
     let info = kernel.xcaf_get_label_info(doc, comp).unwrap();
     assert!(info.is_component);
@@ -571,8 +560,8 @@ fn xcaf_document_assembly() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn xcaf_export_glb() {
-    let mut kernel = kernel();
-    let (doc, _, _) = housing_with_gear(&mut kernel);
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, _, _) = housing_with_gear(&mut kernel).unwrap();
     let glb = kernel.xcaf_export_glb(doc, 0.5, 0.5).unwrap();
     assert_eq!(&glb[..4], b"glTF");
     assert_eq!(u32::from_le_bytes(glb[4..8].try_into().unwrap()), 2);
@@ -587,8 +576,8 @@ fn xcaf_export_glb() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn xcaf_step_roundtrip() {
-    let mut kernel = kernel();
-    let (doc, _, _) = housing_with_gear(&mut kernel);
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, _, _) = housing_with_gear(&mut kernel).unwrap();
     let step = kernel.xcaf_export_step(doc).unwrap();
     assert!(step.contains("STEP"));
     kernel.xcaf_close(doc).unwrap();
@@ -608,7 +597,7 @@ fn xcaf_step_roundtrip() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn enumerated_sub_shapes_feed_back_into_modelling() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // get_sub_shapes hands back the same handle type the modelling calls take,
     // so an enumerated edge can be filleted without leaving the type system.
     let box_id = kernel.make_box(10.0, 10.0, 10.0).unwrap();
@@ -626,7 +615,7 @@ fn enumerated_sub_shapes_feed_back_into_modelling() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn unbuildable_fillet_reports_an_error_instead_of_trapping() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // A radius equal to the wall thickness drives OCCT's blend solver into an
     // adaptor holding no curve. Through wasmtime that dereference used to be a
     // trap, which no caller can handle (#348).
@@ -672,28 +661,29 @@ fn unbuildable_fillet_reports_an_error_instead_of_trapping() {
 /// L-shaped prism, 20 x 20 x 10, with one concave vertical edge at (10, 10).
 /// Offsetting inward pulls that edge's two faces apart, so the join type
 /// decides whether the gap is bridged by a cylinder (Arc) or planes (Intersection).
-fn l_prism(kernel: &mut OcctKernel) -> ShapeHandle {
-    let a = kernel.make_box(20.0, 10.0, 10.0).unwrap();
-    let b = kernel.make_box(10.0, 20.0, 10.0).unwrap();
-    let fused = kernel.fuse(a, b).unwrap();
-    kernel.unify_same_domain(fused).unwrap()
+fn l_prism(kernel: &mut OcctKernel) -> OcctResult<ShapeHandle> {
+    let a = kernel.make_box(20.0, 10.0, 10.0)?;
+    let b = kernel.make_box(10.0, 20.0, 10.0)?;
+    let fused = kernel.fuse(a, b)?;
+    kernel.unify_same_domain(fused)
 }
 
-fn all_planar(kernel: &mut OcctKernel, shape: ShapeHandle) -> bool {
-    kernel
-        .get_sub_shapes(shape, "face")
-        .unwrap()
-        .into_iter()
-        .all(|f| kernel.surface_type(f).unwrap() == "plane")
+fn all_planar(kernel: &mut OcctKernel, shape: ShapeHandle) -> OcctResult<bool> {
+    for face in kernel.get_sub_shapes(shape, "face")? {
+        if kernel.surface_type(face)? != "plane" {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
-fn top_face(kernel: &mut OcctKernel, shape: ShapeHandle) -> ShapeHandle {
-    kernel
-        .get_sub_shapes(shape, "face")
-        .unwrap()
-        .into_iter()
-        .find(|f| kernel.get_bounding_box(*f, false).unwrap().min.z > 9.999)
-        .expect("top face")
+fn top_face(kernel: &mut OcctKernel, shape: ShapeHandle) -> OcctResult<Option<ShapeHandle>> {
+    for face in kernel.get_sub_shapes(shape, "face")? {
+        if kernel.get_bounding_box(face, false)?.min.z > 9.999 {
+            return Ok(Some(face));
+        }
+    }
+    Ok(None)
 }
 
 // Raw join codes: 0 = Arc, 1 = Intersection, 2 = Tangent (rejected in 3D).
@@ -708,25 +698,25 @@ const BOUND: i32 = 1_000_000;
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn join_type_keeps_the_concave_edge_sharp() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // Intersection keeps a 2 x 2 square at the concave edge where Arc keeps a
     // quarter circle of radius 2.
     let corner = 4.0 - std::f64::consts::PI;
 
-    let solid = l_prism(&mut kernel);
+    let solid = l_prism(&mut kernel).unwrap();
     let arc = kernel.offset_with_join(solid, -2.0, 1e-6, ARC).unwrap();
     let sharp = kernel
         .offset_with_join(solid, -2.0, 1e-6, INTERSECTION)
         .unwrap();
-    assert!(!all_planar(&mut kernel, arc));
-    assert!(all_planar(&mut kernel, sharp));
+    assert!(!all_planar(&mut kernel, arc).unwrap());
+    assert!(all_planar(&mut kernel, sharp).unwrap());
     let lost = kernel.get_volume(arc).unwrap() - kernel.get_volume(sharp).unwrap();
     assert!(
-        (lost - corner * 6.0).abs() < 1e-2,
+        corner.mul_add(-6.0, lost).abs() < 1e-2,
         "offset volume difference {lost}"
     );
 
-    let top = top_face(&mut kernel, solid);
+    let top = top_face(&mut kernel, solid).unwrap().expect("top face");
     let arc = kernel
         .shell_with_join(solid, &[top], 2.0, 1e-6, ARC)
         .unwrap();
@@ -734,10 +724,10 @@ fn join_type_keeps_the_concave_edge_sharp() {
         .shell_with_join(solid, &[top], 2.0, 1e-6, INTERSECTION)
         .unwrap();
     assert!(kernel.is_valid(sharp).unwrap());
-    assert!(all_planar(&mut kernel, sharp));
+    assert!(all_planar(&mut kernel, sharp).unwrap());
     let extra = kernel.get_volume(sharp).unwrap() - kernel.get_volume(arc).unwrap();
     assert!(
-        (extra - corner * 8.0).abs() < 1e-2,
+        corner.mul_add(-8.0, extra).abs() < 1e-2,
         "shell volume difference {extra}"
     );
 }
@@ -748,8 +738,8 @@ fn join_type_keeps_the_concave_edge_sharp() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn history_join_variants_return_a_usable_result() {
-    let mut kernel = kernel();
-    let solid = l_prism(&mut kernel);
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let solid = l_prism(&mut kernel).unwrap();
     let hashes: Vec<i32> = kernel
         .get_sub_shapes(solid, "face")
         .unwrap()
@@ -760,10 +750,10 @@ fn history_join_variants_return_a_usable_result() {
     let evo = kernel
         .offset_with_history_and_join(solid, -2.0, 1e-6, &hashes, BOUND, INTERSECTION)
         .unwrap();
-    assert!(all_planar(&mut kernel, evo.result()));
-    assert!(!evo.generated.is_empty());
+    assert!(all_planar(&mut kernel, evo.result()).unwrap());
+    assert_ne!(evo.generated, [] as [i32; 0]);
 
-    let top = top_face(&mut kernel, solid);
+    let top = top_face(&mut kernel, solid).unwrap().expect("top face");
     let evo = kernel
         .shell_with_history_and_join(occt_wasm::ShellWithHistoryAndJoinRequest {
             solid_id: solid,
@@ -775,8 +765,8 @@ fn history_join_variants_return_a_usable_result() {
             join_type: INTERSECTION,
         })
         .unwrap();
-    assert!(all_planar(&mut kernel, evo.result()));
-    assert!(!evo.modified.is_empty());
+    assert!(all_planar(&mut kernel, evo.result()).unwrap());
+    assert_ne!(evo.modified, [] as [i32; 0]);
     let plain = kernel
         .shell_with_join(solid, &[top], 2.0, 1e-6, INTERSECTION)
         .unwrap();
@@ -790,8 +780,8 @@ fn history_join_variants_return_a_usable_result() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn join_type_rejects_tangent() {
-    let mut kernel = kernel();
-    let solid = l_prism(&mut kernel);
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let solid = l_prism(&mut kernel).unwrap();
     let err = kernel
         .offset_with_join(solid, -2.0, 1e-6, TANGENT)
         .unwrap_err();
@@ -806,15 +796,15 @@ fn join_type_rejects_tangent() {
 }
 
 /// The four edges of a 10 mm cube that run along Z.
-fn vertical_edges(kernel: &mut OcctKernel, solid: ShapeHandle) -> Vec<ShapeHandle> {
-    let edges = kernel.get_sub_shapes(solid, "edge").unwrap();
-    edges
-        .into_iter()
-        .filter(|&edge| {
-            let bb = kernel.get_bounding_box(edge, false).unwrap();
-            (bb.max.z - bb.min.z) > 1.0
-        })
-        .collect()
+fn vertical_edges(kernel: &mut OcctKernel, solid: ShapeHandle) -> OcctResult<Vec<ShapeHandle>> {
+    let mut vertical = Vec::new();
+    for edge in kernel.get_sub_shapes(solid, "edge")? {
+        let bb = kernel.get_bounding_box(edge, false)?;
+        if bb.max.z - bb.min.z > 1.0 {
+            vertical.push(edge);
+        }
+    }
+    Ok(vertical)
 }
 
 #[test]
@@ -823,9 +813,9 @@ fn vertical_edges(kernel: &mut OcctKernel, solid: ShapeHandle) -> Vec<ShapeHandl
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn fillet_radii_gives_each_edge_its_own_radius() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cube = kernel.make_box(10.0, 10.0, 10.0).unwrap();
-    let edges = vertical_edges(&mut kernel, cube);
+    let edges = vertical_edges(&mut kernel, cube).unwrap();
     assert_eq!(edges.len(), 4);
     let loss = |r: f64| (1.0 - std::f64::consts::FRAC_PI_4) * r * r * 10.0;
 
@@ -853,9 +843,9 @@ fn fillet_radii_gives_each_edge_its_own_radius() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn chamfer_distances_and_angles_per_edge() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cube = kernel.make_box(10.0, 10.0, 10.0).unwrap();
-    let edges = vertical_edges(&mut kernel, cube);
+    let edges = vertical_edges(&mut kernel, cube).unwrap();
 
     let symmetric = kernel
         .chamfer_distances(
@@ -896,7 +886,7 @@ fn chamfer_distances_and_angles_per_edge() {
         })
         .unwrap();
     assert!((kernel.get_volume(angled_history.result()).unwrap() - 980.0).abs() < 1e-6);
-    assert!(!angled_history.modified.is_empty());
+    assert_ne!(angled_history.modified, [] as [i32; 0]);
 
     let err = kernel
         .chamfer_distances(cube, &edges, &[1.0; 4], &[1.0; 3], &[])
@@ -910,7 +900,7 @@ fn chamfer_distances_and_angles_per_edge() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn draft_faces_pivot_about_the_neutral_plane() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cube = kernel
         .make_box_from_corners(0.0, 0.0, 100.0, 10.0, 10.0, 110.0)
         .unwrap();
@@ -973,7 +963,7 @@ fn draft_faces_pivot_about_the_neutral_plane() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn step_export_writes_the_requested_unit() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cube = kernel.make_box(25.4, 25.4, 25.4).unwrap();
     let step = kernel.export_step_with_unit(cube, "inch").unwrap();
     assert!(step.contains("CONVERSION_BASED_UNIT('INCH'"));
@@ -1001,10 +991,10 @@ fn step_export_writes_the_requested_unit() {
 }
 
 /// The header's `FILE_SCHEMA` entry. OCCT wraps a long one across lines.
-fn file_schema(step: &str) -> &str {
-    let start = step.find("FILE_SCHEMA").unwrap();
-    let len = step[start..].find(';').unwrap();
-    &step[start..start + len]
+fn file_schema(step: &str) -> Option<&str> {
+    let start = step.find("FILE_SCHEMA")?;
+    let len = step[start..].find(';')?;
+    Some(&step[start..start + len])
 }
 
 #[test]
@@ -1014,7 +1004,7 @@ fn file_schema(step: &str) -> &str {
 )]
 fn step_export_writes_the_requested_schema() {
     const AP214: &str = "'AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'";
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // The cone's lateral face is dropped unless DirectFaces runs, so it shows
     // that every protocol still writes it.
     let cone = kernel.make_cone(8.0, 0.0, 24.0).unwrap();
@@ -1029,7 +1019,12 @@ fn step_export_writes_the_requested_schema() {
         let step = kernel
             .export_step_with_options(cone, "inch", schema)
             .unwrap();
-        assert!(file_schema(&step).contains(protocol), "{schema}: {step}");
+        assert!(
+            file_schema(&step)
+                .expect("STEP FILE_SCHEMA header")
+                .contains(protocol),
+            "{schema}: {step}"
+        );
         assert!(step.contains("CONVERSION_BASED_UNIT('INCH'"), "{schema}");
         assert_eq!(step.matches("CONICAL_SURFACE").count(), 1, "{schema}");
 
@@ -1040,7 +1035,9 @@ fn step_export_writes_the_requested_schema() {
             .unwrap();
         kernel.xcaf_close(doc).unwrap();
         assert!(
-            file_schema(&step).contains(protocol),
+            file_schema(&step)
+                .expect("STEP FILE_SCHEMA header")
+                .contains(protocol),
             "xcaf {schema}: {step}"
         );
         assert!(step.contains(".MILLI."), "xcaf {schema}");
@@ -1048,7 +1045,10 @@ fn step_export_writes_the_requested_schema() {
     }
 
     let step = kernel.export_step(cone).unwrap();
-    assert_eq!(file_schema(&step), format!("FILE_SCHEMA(({AP214}))"));
+    assert_eq!(
+        file_schema(&step).expect("STEP FILE_SCHEMA header"),
+        format!("FILE_SCHEMA(({AP214}))")
+    );
     assert!(step.contains(".MILLI."));
 
     let err = kernel
@@ -1073,7 +1073,7 @@ fn step_export_writes_the_requested_schema() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn freeform_bounds_and_volume_are_exact() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let ellipsoid = kernel.make_ellipsoid(3.0, 4.0, 5.0).unwrap();
     let bb = kernel.get_bounding_box(ellipsoid, false).unwrap();
     for (got, want) in [
@@ -1100,7 +1100,7 @@ fn freeform_bounds_and_volume_are_exact() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn fill_surface_passes_through_boundary_and_point() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
     let edges: Vec<ShapeHandle> = (0..4)
         .map(|i| {
@@ -1143,7 +1143,7 @@ fn fill_surface_passes_through_boundary_and_point() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn edge_on_surface_follows_a_cylinder_across_its_seam() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cylinder = kernel.make_cylinder(5.0, 10.0).unwrap();
     let face = kernel
         .get_sub_shapes(cylinder, "face")
@@ -1169,9 +1169,9 @@ fn edge_on_surface_follows_a_cylinder_across_its_seam() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn fillet_with_history_reports_each_rounded_face_under_its_edge() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cube = kernel.make_box(10.0, 10.0, 10.0).unwrap();
-    let edges = vertical_edges(&mut kernel, cube);
+    let edges = vertical_edges(&mut kernel, cube).unwrap();
     let evo = kernel
         .fillet_with_history(cube, &edges, 1.0, &[], BOUND)
         .unwrap();
@@ -1213,7 +1213,7 @@ fn fillet_with_history_reports_each_rounded_face_under_its_edge() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn nurbs_surface_is_the_surface_its_poles_describe() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // A bilinear patch: degree 1 both ways, so its middle is the poles' mean.
     let poles = [
         0.0, 0.0, 0.0, 0.0, 10.0, 2.0, //
@@ -1267,7 +1267,7 @@ fn assert_near(actual: Vec3, expected: [f64; 3]) {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn curve_data_reads_exact_parameters() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let line = kernel
         .make_line_edge(1.0, 2.0, 3.0, 1.0, 2.0, 13.0)
         .unwrap();
@@ -1324,7 +1324,7 @@ fn curve_data_reads_exact_parameters() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn surface_data_reads_exact_parameters() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let cylinder = kernel.make_cylinder(5.0, 10.0).unwrap();
     let faces = kernel.get_sub_shapes(cylinder, "face").unwrap();
     let side = faces
@@ -1367,7 +1367,7 @@ fn surface_data_reads_exact_parameters() {
     assert_eq!((data.degree_u, data.degree_v), (1, 1));
     assert_eq!((data.nb_poles_u, data.nb_poles_v), (2, 2));
     assert_eq!(data.poles, poles);
-    assert!(data.weights.is_empty());
+    assert_eq!(data.weights, [] as [f64; 0]);
     assert_eq!(data.knots_u, [0.0, 1.0]);
     assert_eq!(data.knots_v, [0.0, 1.0]);
     assert_eq!(data.multiplicities_u, [2, 2]);
@@ -1379,15 +1379,30 @@ fn surface_data_reads_exact_parameters() {
 }
 
 /// Decode `[input, count, result...]` runs into `(input, results)` pairs.
-fn runs(flat: &[i32]) -> Vec<(i32, Vec<i32>)> {
+fn runs(flat: &[i32]) -> Result<Vec<(i32, Vec<i32>)>, &'static str> {
     let mut decoded = Vec::new();
     let mut rest = flat;
-    while let [input, count, tail @ ..] = rest {
-        let (results, next) = tail.split_at(usize::try_from(*count).unwrap());
+    while !rest.is_empty() {
+        let [input, count, tail @ ..] = rest else {
+            return Err("truncated history record header");
+        };
+        let count = usize::try_from(*count).map_err(|_| "negative history count")?;
+        let (results, next) = tail
+            .split_at_checked(count)
+            .ok_or("truncated history record")?;
         decoded.push((*input, results.to_vec()));
         rest = next;
     }
-    decoded
+    Ok(decoded)
+}
+
+#[test]
+fn history_runs_reject_malformed_records() {
+    assert_eq!(runs(&[]), Ok(Vec::new()));
+    assert_eq!(runs(&[1, 0, 2, 1, 3]), Ok(vec![(1, vec![]), (2, vec![3])]));
+    assert!(runs(&[1]).is_err());
+    assert!(runs(&[1, -1]).is_err());
+    assert!(runs(&[1, 2, 3]).is_err());
 }
 
 #[test]
@@ -1396,7 +1411,7 @@ fn runs(flat: &[i32]) -> Vec<(i32, Vec<i32>)> {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn revolve_with_history_names_walls_and_caps() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let points = [
         [5.0, 0.0, 0.0],
         [8.0, 0.0, 0.0],
@@ -1429,7 +1444,7 @@ fn revolve_with_history_names_walls_and_caps() {
         .unwrap();
     assert_eq!(evo.first_shape.len(), 1);
     assert_eq!(evo.last_shape.len(), 1);
-    let walls = runs(&evo.edge_generated);
+    let walls = runs(&evo.edge_generated).unwrap();
     assert_eq!(walls.len(), 4);
 
     let result_faces: Vec<i32> = kernel
@@ -1462,8 +1477,8 @@ fn revolve_with_history_names_walls_and_caps() {
             hash_upper_bound: BOUND,
         })
         .unwrap();
-    assert!(full.first_shape.is_empty());
-    assert!(full.last_shape.is_empty());
+    assert_eq!(full.first_shape, [] as [i32; 0]);
+    assert_eq!(full.last_shape, [] as [i32; 0]);
 }
 
 #[test]
@@ -1472,7 +1487,7 @@ fn revolve_with_history_names_walls_and_caps() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn sweep_and_pipe_with_history_pair_spine_and_profile_edges() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let spine_edges = [
         kernel
             .make_line_edge(0.0, 0.0, 0.0, 0.0, 0.0, 10.0)
@@ -1518,9 +1533,9 @@ fn sweep_and_pipe_with_history_pair_spine_and_profile_edges() {
         .map(|e| kernel.hash_code(e, BOUND).unwrap())
         .collect();
     for evo in [piped, swept] {
-        let walls = runs(&evo.edge_generated);
+        let walls = runs(&evo.edge_generated).unwrap();
         assert_eq!(walls.len(), 2);
-        assert!(evo.first_shape.is_empty());
+        assert_eq!(evo.first_shape, [] as [i32; 0]);
         let result_faces: Vec<i32> = kernel
             .get_sub_shapes(evo.result(), "face")
             .unwrap()
@@ -1532,7 +1547,7 @@ fn sweep_and_pipe_with_history_pair_spine_and_profile_edges() {
         let mut rest = evo.spine_generated.as_slice();
         while let [spine_hash, profile_hash, count, tail @ ..] = rest {
             let (faces, next) = tail.split_at(usize::try_from(*count).unwrap());
-            assert!(!faces.is_empty());
+            assert_ne!(faces, []);
             let (_, wall) = walls.iter().find(|(edge, _)| edge == profile_hash).unwrap();
             for face in faces {
                 assert!(result_faces.contains(face), "{face} is not in the result");
@@ -1584,7 +1599,7 @@ fn sweep_and_pipe_with_history_pair_spine_and_profile_edges() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn loft_and_unify_with_history_report_their_inputs() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let bottom = kernel
         .make_circle_edge(occt_wasm::MakeCircleEdgeRequest {
             cx: 0.0,
@@ -1624,7 +1639,7 @@ fn loft_and_unify_with_history_report_their_inputs() {
         .unwrap();
     assert_eq!(evo.first_shape.len(), 1);
     assert_eq!(evo.last_shape.len(), 1);
-    assert_eq!(runs(&evo.edge_generated).len(), 2);
+    assert_eq!(runs(&evo.edge_generated).unwrap().len(), 2);
 
     let left = kernel.make_box(10.0, 10.0, 10.0).unwrap();
     let right = kernel.make_box(10.0, 10.0, 10.0).unwrap();
@@ -1646,14 +1661,14 @@ fn loft_and_unify_with_history_report_their_inputs() {
             .len(),
         6
     );
-    assert!(!unified.modified.is_empty());
+    assert_ne!(unified.modified, [] as [i32; 0]);
 
     let matrix = [1.0, 0.0, 0.0, 5.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let moved = kernel
         .transform_with_history(left, &matrix, &[], BOUND)
         .unwrap();
-    assert!(moved.first_shape.is_empty());
-    assert!(!moved.edge_modified.is_empty());
+    assert_eq!(moved.first_shape, [] as [i32; 0]);
+    assert_ne!(moved.edge_modified, [] as [i32; 0]);
 }
 
 #[test]
@@ -1662,7 +1677,7 @@ fn loft_and_unify_with_history_report_their_inputs() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn thread_groove_is_a_valid_solid_of_the_exact_volume() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     // An ISO 68-1 M6 x 1 shaft groove, 10 long: the trapezoid in the meridian
     // plane swept round the axis as many turns as the length holds (Pappus).
     let (pitch, length) = (1.0_f64, 10.0_f64);
@@ -1712,7 +1727,7 @@ fn thread_groove_is_a_valid_solid_of_the_exact_volume() {
     ignore = "requires optimized wasmtime; run in release mode"
 )]
 fn mesh_results_recover_after_ordinary_operation_errors() {
-    let mut kernel = kernel();
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let valid = kernel.make_box(2.0, 3.0, 4.0).unwrap();
     let released = kernel.make_box(3.0, 4.0, 5.0).unwrap();
     kernel.release(released).unwrap();

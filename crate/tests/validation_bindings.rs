@@ -1,20 +1,8 @@
 //! Strict regressions for the validation facade. No placeholder/debug skips.
-use occt_wasm::{
-    OcctKernel, ShapeHandle,
-    wasmtime::{Engine, Module},
-};
-use std::sync::OnceLock;
+use occt_wasm::{OcctKernel, ShapeHandle};
 
-fn kernel() -> Result<OcctKernel, Box<dyn std::error::Error>> {
-    static MODULE: OnceLock<Result<Module, String>> = OnceLock::new();
-    let module = MODULE.get_or_init(|| {
-        let engine = Engine::new(&OcctKernel::engine_config()).map_err(|e| e.to_string())?;
-        OcctKernel::compile(&engine).map_err(|e| e.to_string())
-    });
-    Ok(OcctKernel::from_module(
-        module.as_ref().map_err(String::as_str)?,
-    )?)
-}
+mod common;
+use common::kernel;
 
 fn volume_at(
     kernel: &mut OcctKernel,
@@ -26,8 +14,8 @@ fn volume_at(
     let values = kernel.get_signed_face_volume_integrals(shape, x, y, z, epsilon)?;
     assert_eq!(values.len(), 12, "six face mass/error pairs");
     assert!(values.iter().all(|value| value.is_finite()));
-    assert!(values.chunks_exact(2).all(|pair| pair[1] >= 0.0));
-    Ok(values.chunks_exact(2).map(|pair| pair[0]).sum())
+    assert!(values.as_chunks::<2>().0.iter().all(|pair| pair[1] >= 0.0));
+    Ok(values.as_chunks::<2>().0.iter().map(|pair| pair[0]).sum())
 }
 
 #[test]
@@ -107,7 +95,9 @@ fn validation_tessellation_retains_f64_world_coordinates() -> Result<(), Box<dyn
     let triangles = kernel.tessellate_triangles64(moved, 0.002, 0.2)?;
     assert_eq!(triangles.len(), 12 * 9);
     let x_min = triangles
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|p| p[0])
         .fold(f64::INFINITY, f64::min);
     assert!((x_min - origin).abs() < 1e-9);
