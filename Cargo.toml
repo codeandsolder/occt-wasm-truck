@@ -8,6 +8,10 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/andymai/occt-wasm"
 rust-version = "1.95"
 
+[workspace.metadata.rust-skills2]
+allow-test-panics = true
+allow-test-panics-reason = "Workspace tests use fail-fast assertions; all production code and every other lint remain strict"
+
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "deny"
