@@ -1547,7 +1547,7 @@ fn sweep_and_pipe_with_history_pair_spine_and_profile_edges() {
         let mut rest = evo.spine_generated.as_slice();
         while let [spine_hash, profile_hash, count, tail @ ..] = rest {
             let (faces, next) = tail.split_at(usize::try_from(*count).unwrap());
-            assert_ne!(faces, []);
+            assert_ne!(faces, &[] as &[i32]);
             let (_, wall) = walls.iter().find(|(edge, _)| edge == profile_hash).unwrap();
             for face in faces {
                 assert!(result_faces.contains(face), "{face} is not in the result");
