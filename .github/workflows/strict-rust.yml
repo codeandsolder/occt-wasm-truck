@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   strict-rust:
-    uses: codeandsolder/rust-skills2/.github/workflows/strict-rust.yml@09a241cf5109e3140a0e814cd53c7f512369fa7f # main
+    uses: codeandsolder/rust-skills2/.github/workflows/strict-rust.yml@dbae7fc1a0c4449b6ac69e913edadd2a4ad39cfd # main
     with:
       cargo-args: "--locked --workspace --all-targets"
