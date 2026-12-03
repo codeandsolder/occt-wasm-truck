@@ -1,6 +1,6 @@
 {
   "source": "andymai/occt-wasm:main:releases:crate-v",
-  "lastAttempt": 1796271688668,
+  "lastAttempt": 1796271701307,
   "observations": [
     {
       "sha": "7a2f9acfc6eac832caa1beaa2dd545d73ea112b9",
@@ -16,6 +16,11 @@
       "sha": "76fcd12048f2d448dd55e0f4f5d0e11ce4f03ab3",
       "firstObserved": 1796166818123,
       "releaseTag": "crate-v8.1.4"
+    },
+    {
+      "sha": "525a64d18e5a7ddf1050f963bde9fee1982ef7ff",
+      "firstObserved": 1796271701307,
+      "releaseTag": "crate-v8.3.1"
     }
   ]
 }
