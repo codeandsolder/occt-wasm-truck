@@ -16,4 +16,4 @@ concurrency:
 
 jobs:
   renovate-config:
-    uses: codeandsolder/ci-workflows/.github/workflows/renovate-config.yml@26e5a50cc6f6858e81509c9612fff214c979f8f3 # main
+    uses: codeandsolder/ci-workflows/.github/workflows/renovate-config.yml@f2d244d6f8615ed0bc4ab5a66aaa3cef8b6c91c3 # main
