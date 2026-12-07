@@ -59,7 +59,7 @@ fn emit_simple_shape(buf: &mut String, spec: &MethodSpec) {
     let _ = writeln!(buf, "    }} catch (const Standard_Failure& e) {{");
     let _ = writeln!(
         buf,
-        "        throw std::runtime_error(std::string(\"{name}: \") + e.what());"
+        "        throw std::runtime_error(failureMessage(\"{name}\", e));"
     );
     let _ = writeln!(buf, "    }}");
     let _ = writeln!(buf, "}}");
@@ -95,7 +95,7 @@ fn emit_boolean_op(buf: &mut String, spec: &MethodSpec) {
     let _ = writeln!(buf, "    }} catch (const Standard_Failure& e) {{");
     let _ = writeln!(
         buf,
-        "        throw std::runtime_error(std::string(\"{name}: \") + e.what());"
+        "        throw std::runtime_error(failureMessage(\"{name}\", e));"
     );
     let _ = writeln!(buf, "    }}");
     let _ = writeln!(buf, "}}");
@@ -169,14 +169,15 @@ fn emit_fillet_like(buf: &mut String, spec: &MethodSpec) {
     let _ = writeln!(buf, "        if (!maker.IsDone()) {{");
     let _ = writeln!(buf, "            throw std::runtime_error({failure});");
     let _ = writeln!(buf, "        }}");
+    let input = solid_param.unwrap_or("solidId");
     let _ = writeln!(
         buf,
-        "        return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"{name}\", true));"
+        "        return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get({input}), \"{name}\", true));"
     );
     let _ = writeln!(buf, "    }} catch (const Standard_Failure& e) {{");
     let _ = writeln!(
         buf,
-        "        throw std::runtime_error(std::string(\"{name}: \") + e.what());"
+        "        throw std::runtime_error(failureMessage(\"{name}\", e));"
     );
     let _ = writeln!(buf, "    }}");
     let _ = writeln!(buf, "}}");
@@ -201,7 +202,11 @@ fn emit_setup_shape(buf: &mut String, spec: &MethodSpec) {
     // Emit setup code lines with proper indentation.
     if !spec.setup_code.is_empty() {
         for line in spec.setup_code.lines() {
-            let _ = writeln!(buf, "        {line}");
+            if line.trim().is_empty() {
+                buf.push('\n');
+            } else {
+                let _ = writeln!(buf, "        {}", line.trim_end());
+            }
         }
     }
 
@@ -210,7 +215,7 @@ fn emit_setup_shape(buf: &mut String, spec: &MethodSpec) {
     let _ = writeln!(buf, "    }} catch (const Standard_Failure& e) {{");
     let _ = writeln!(
         buf,
-        "        throw std::runtime_error(std::string(\"{name}: \") + e.what());"
+        "        throw std::runtime_error(failureMessage(\"{name}\", e));"
     );
     let _ = writeln!(buf, "    }}");
     let _ = writeln!(buf, "}}");
@@ -232,7 +237,7 @@ const fn cpp_return_type(ret: ReturnType) -> &'static str {
         ReturnType::Double => "double",
         ReturnType::String | ReturnType::Bytes => "std::string",
         ReturnType::Int => "int",
-        ReturnType::VectorInt => "std::vector<int>",
+        ReturnType::VectorInt | ReturnType::Ancestors => "std::vector<int>",
         ReturnType::BBoxData => "BBoxData",
         ReturnType::NurbsCurveData => "NurbsCurveData",
         ReturnType::CurveData => "CurveData",
@@ -259,13 +264,17 @@ fn emit_custom_body(buf: &mut String, spec: &MethodSpec) {
     let _ = writeln!(buf, "    try {{");
 
     for line in spec.setup_code.lines() {
-        let _ = writeln!(buf, "        {line}");
+        if line.trim().is_empty() {
+            buf.push('\n');
+        } else {
+            let _ = writeln!(buf, "        {}", line.trim_end());
+        }
     }
 
     let _ = writeln!(buf, "    }} catch (const Standard_Failure& e) {{");
     let _ = writeln!(
         buf,
-        "        throw std::runtime_error(std::string(\"{name}: \") + e.what());"
+        "        throw std::runtime_error(failureMessage(\"{name}\", e));"
     );
     let _ = writeln!(buf, "    }}");
     let _ = writeln!(buf, "}}");
@@ -284,7 +293,11 @@ fn emit_custom_body_raw(buf: &mut String, spec: &MethodSpec) {
     );
 
     for line in spec.setup_code.lines() {
-        let _ = writeln!(buf, "    {line}");
+        if line.trim().is_empty() {
+            buf.push('\n');
+        } else {
+            let _ = writeln!(buf, "    {}", line.trim_end());
+        }
     }
 
     let _ = writeln!(buf, "}}");
@@ -319,6 +332,12 @@ fn collect_includes(methods: &[&MethodSpec]) -> BTreeSet<String> {
         // validateFilletResult, emitted alongside unwrapSingletonSolid.
         includes.insert("BRepCheck_Analyzer.hxx".to_owned());
         includes.insert("ShapeFix_Shape.hxx".to_owned());
+        includes.insert("BRepBndLib.hxx".to_owned());
+        includes.insert("BRepBuilderAPI_Copy.hxx".to_owned());
+        includes.insert("BRepLib.hxx".to_owned());
+        includes.insert("BRep_Tool.hxx".to_owned());
+        includes.insert("Bnd_Box.hxx".to_owned());
+        includes.insert("Precision.hxx".to_owned());
     }
 
     if needs_solid_join_type(methods) {
@@ -628,7 +647,6 @@ pub fn emit_kernel(methods: &[&MethodSpec]) -> String {
 
     // Standard C++ includes.
     let _ = writeln!(buf, "#include <algorithm>");
-    let _ = writeln!(buf, "#include <array>");
     let _ = writeln!(buf, "#include <cmath>");
     let _ = writeln!(buf, "#include <cstdio>");
     let _ = writeln!(buf, "#include <cstdlib>");
@@ -752,7 +770,9 @@ const DATA_REGISTRATIONS: &[DataRegistration] = &[
             ("normalCount", MemberKind::Property),
             ("indexCount", MemberKind::Property),
             ("getFaceGroupsPtr", MemberKind::Function),
+            ("getFaceGroupsIndexedPtr", MemberKind::Function),
             ("faceGroupCount", MemberKind::Property),
+            ("faceGroupsIndexedCount", MemberKind::Property),
         ],
     },
     DataRegistration {
@@ -787,8 +807,10 @@ const DATA_REGISTRATIONS: &[DataRegistration] = &[
         members: &[
             ("getPointsPtr", MemberKind::Function),
             ("getEdgeGroupsPtr", MemberKind::Function),
+            ("getEdgeGroupsIndexedPtr", MemberKind::Function),
             ("pointCount", MemberKind::Property),
             ("edgeGroupCount", MemberKind::Property),
+            ("edgeGroupsIndexedCount", MemberKind::Property),
         ],
     },
     DataRegistration {

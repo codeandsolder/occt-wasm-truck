@@ -49,6 +49,8 @@ struct MeshData {
     std::unique_ptr<float[]> uvs;
     std::unique_ptr<uint32_t[]> indices;
     std::unique_ptr<int32_t[]> faceGroups; // [triStart, triCount, faceHash] per face
+    std::unique_ptr<int32_t[]> faceGroupsIndexed;
+    int faceGroupsIndexedCount = 0;
     int positionCount = 0;
     int normalCount = 0;
     int uvCount = 0;
@@ -60,17 +62,21 @@ struct MeshData {
     uint32_t getUvsPtr() const { return wasmBufferAddress(uvs.get()); }
     uint32_t getIndicesPtr() const { return wasmBufferAddress(indices.get()); }
     uint32_t getFaceGroupsPtr() const { return wasmBufferAddress(faceGroups.get()); }
+    uint32_t getFaceGroupsIndexedPtr() const { return wasmBufferAddress(faceGroupsIndexed.get()); }
 };
 
 /// Edge line data for wireframe rendering.
 struct EdgeData {
     std::unique_ptr<float[]> points;
     std::unique_ptr<int32_t[]> edgeGroups; // [pointStart, pointCount, edgeHash] per edge
+    std::unique_ptr<int32_t[]> edgeGroupsIndexed;
+    int edgeGroupsIndexedCount = 0;
     int pointCount = 0;
     int edgeGroupCount = 0; // number of int32s (edgeCount * 3)
 
     uint32_t getPointsPtr() const { return wasmBufferAddress(points.get()); }
     uint32_t getEdgeGroupsPtr() const { return wasmBufferAddress(edgeGroups.get()); }
+    uint32_t getEdgeGroupsIndexedPtr() const { return wasmBufferAddress(edgeGroupsIndexed.get()); }
 };
 
 /// Batch mesh data: concatenated positions/normals/indices with per-shape offsets.

@@ -48,10 +48,12 @@ export interface RawMeshData {
     normalCount: number;
     indexCount: number;
     faceGroupCount: number;
+    faceGroupsIndexedCount: number;
     getPositionsPtr(): number;
     getNormalsPtr(): number;
     getIndicesPtr(): number;
     getFaceGroupsPtr(): number;
+    getFaceGroupsIndexedPtr(): number;
     delete(): void;
 }
 
@@ -70,8 +72,10 @@ export interface RawMeshBatchData {
 export interface RawEdgeData {
     pointCount: number;
     edgeGroupCount: number;
+    edgeGroupsIndexedCount: number;
     getPointsPtr(): number;
     getEdgeGroupsPtr(): number;
+    getEdgeGroupsIndexedPtr(): number;
     delete(): void;
 }
 
@@ -198,6 +202,8 @@ export interface OcctRawKernel {
     release(id: number): void;
     releaseAll(): void;
     getShapeCount(): number;
+    /** How many stored shapes keep a topology index. For tests; not on {@link OcctKernel}. */
+    topologyIndexCount(): number;
     checkpoint(): number;
     releaseSince(mark: number): void;
 
@@ -281,6 +287,7 @@ export interface OcctRawKernel {
     simplePipe(profileId: number, spineId: number): number;
     loft(wireIds: EmbindVectorU32, isSolid: boolean, ruled: boolean): number;
     loftWithVertices(wireIds: EmbindVectorU32, isSolid: boolean, ruled: boolean, startVertexId: number, endVertexId: number): number;
+    filletConcave(solidId: number, edgeIds: EmbindVectorU32, radius: number): number;
     sweep(wireId: number, spineId: number, transitionMode: number): number;
     sweepPipeShell(profileId: number, spineId: number, freenet: boolean, smooth: boolean): number;
     sweepOriented(profileId: number, spineId: number, mode: number, upX: number, upY: number, upZ: number, auxSpineId: number, curvilinearEquivalence: boolean, contactMode: number, tol3d: number, boundTol: number, tolAngular: number): number;
@@ -360,6 +367,8 @@ export interface OcctRawKernel {
     adjacentFaces(shapeId: number, faceId: number): EmbindVectorU32;
     iterShapes(id: number): EmbindVectorU32;
     edgeToFaceMap(id: number, hashUpperBound: number): EmbindVectorI32;
+    subShapesIndexed(shapeId: number, partId: number, shapeType: string): EmbindVectorI32;
+    ancestorsIndexed(id: number, subType: string, ancestorType: string): EmbindVectorI32;
 
     // Tessellation
     tessellate(id: number, linDefl: number, angDefl: number): RawMeshData;
@@ -514,6 +523,8 @@ export interface OcctRawKernel {
     xcafAddShape(docId: number, shapeId: number): number;
     xcafAddAssembly(docId: number, shapeId: number): number;
     xcafAddComponent(docId: number, parentTag: number, shapeId: number, tx: number, ty: number, tz: number, rx: number, ry: number, rz: number): number;
+    xcafAddReference(docId: number, parentTag: number, prototypeTag: number, m00: number, m01: number, m02: number, m03: number, m10: number, m11: number, m12: number, m13: number, m20: number, m21: number, m22: number, m23: number): number;
+    xcafSetLengthUnit(docId: number, unit: string): void;
     xcafSetColor(docId: number, tag: number, r: number, g: number, b: number): void;
     xcafSetName(docId: number, tag: number, name: string): void;
     xcafGetLabelInfo(docId: number, tag: number): { labelId: number; name: string; hasColor: boolean; r: number; g: number; b: number; isAssembly: boolean; isComponent: boolean; shapeId: number };
@@ -530,6 +541,15 @@ export interface OcctRawKernel {
     /** @deprecated Writes /tmp/xcaf_export.glb and returns its path; use `xcafExportGLB`. */
     xcafExportGLTF(docId: number, linDefl: number, angDefl: number): string;
     xcafExportGLB(docId: number, linDefl: number, angDefl: number): Uint8Array;
+    xcafExportGLBWithOptions(
+        docId: number,
+        linDefl: number,
+        angDefl: number,
+        unit: string,
+        nodeNameFormat: string,
+        meshNameFormat: string,
+        forceUVExport: boolean,
+    ): Uint8Array;
 
     // Bulk array marshalling — move large arrays in one HEAP copy instead of
     // N per-element push_back() boundary crossings.

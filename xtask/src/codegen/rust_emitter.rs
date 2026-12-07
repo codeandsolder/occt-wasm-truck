@@ -143,6 +143,7 @@ const fn rust_return_type(rt: ReturnType) -> &'static str {
         ReturnType::VectorShapeIds => "OcctResult<Vec<ShapeHandle>>",
         ReturnType::VectorDouble => "OcctResult<Vec<f64>>",
         ReturnType::VectorInt => "OcctResult<Vec<i32>>",
+        ReturnType::Ancestors => "OcctResult<IndexedAncestors>",
         ReturnType::BBoxData => "OcctResult<BoundingBox>",
         ReturnType::MeshData => "OcctResult<Mesh>",
         ReturnType::MeshBatchData => "OcctResult<MeshBatch>",
@@ -307,6 +308,7 @@ const fn result_binding(rt: ReturnType) -> (&'static str, ResultCheck, &'static 
         ReturnType::VectorShapeIds => ("len", Status, "self.read_vec_shape_result()"),
         ReturnType::VectorDouble => ("len", Status, "self.read_vec_f64_result()"),
         ReturnType::VectorInt => ("len", Status, "self.read_vec_i32_result()"),
+        ReturnType::Ancestors => ("len", Status, "self.read_ancestors_result()"),
         ReturnType::BBoxData => ("status", Status, "self.read_bbox_result()"),
         ReturnType::MeshData => ("status", Status, "self.read_mesh_result()"),
         ReturnType::MeshBatchData => ("status", Status, "self.read_mesh_batch_result()"),
@@ -604,7 +606,7 @@ use crate::error::OcctResult;
 use crate::host::GuestCall;
 use crate::kernel::checked_wasm_len;
 use crate::types::{
-    AdaptiveVolume, BRepProperties, BoundingBox, CurveData, EdgeData, EvolutionData, LabelInfo, Mesh, MeshBatch,
+    AdaptiveVolume, BRepProperties, BoundingBox, CurveData, EdgeData, EvolutionData, IndexedAncestors, LabelInfo, Mesh, MeshBatch,
     DocumentHandle, NurbsCurveData, ProjectionData, ShapeHandle, StepEntityImport, StepImport, SurfaceData,
 };
 

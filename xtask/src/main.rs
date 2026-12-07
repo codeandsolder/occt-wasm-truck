@@ -13,7 +13,11 @@ mod util;
 
 /// occt-wasm build tool.
 #[derive(Parser)]
-#[command(name = "xtask", version, about)]
+#[command(
+    name = "xtask",
+    version,
+    about = "Build, generate and validate OCCT WebAssembly artifacts"
+)]
 enum Cli {
     /// Build OCCT static libs + facade → .wasm + .js + .d.ts
     Build {

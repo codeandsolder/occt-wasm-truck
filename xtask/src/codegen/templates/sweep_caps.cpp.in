@@ -4,8 +4,8 @@
 template <class Maker>
 static void appendSweepCaps(EvolutionData& evo, Maker& maker, const TopoDS_Shape& result,
                             int hashUpperBound) {
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
-    TopExp::MapShapes(result, TopAbs_FACE, faces);
+    TopologyIndex index(result);
+    const TopologyIndex::Map& faces = index.of(TopAbs_FACE);
     auto capFaces = [&](const TopoDS_Shape& cap, std::vector<int>& hashes,
                         std::vector<int>& positions) {
         if (cap.IsNull()) {

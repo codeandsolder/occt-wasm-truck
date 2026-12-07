@@ -304,18 +304,26 @@ doc.addChild(housing, gear, {
   color: [0.5, 0.5, 0.5],
 });
 
+// Place something the document already holds, a part or a whole sub-assembly,
+// by its label and at an exact 3x4 matrix (here a quarter turn about Y)
+const wheel = doc.addShape(gear, { name: "wheel" });
+doc.addReference(housing, wheel, { matrix: [0, 0, 1, 30, 0, 1, 0, 0, -1, 0, 0, 5] });
+
 // Export
+doc.setLengthUnit("mm"); // declares the unit the shapes are in: the GLB below is then in meters
 const step = doc.exportSTEP(); // preserves colors/names
 const stepInches = doc.exportSTEP({ unit: "inch" }); // same geometry, written in inches
 const stepAp242 = doc.exportSTEP({ schema: "AP242" }); // AP203, AP214 (default) or AP242
 const glb = doc.exportGLTF(); // binary glTF (.glb) bytes
+// lengths in mm (glTF itself specifies meters) and nodes named "Product [Instance]"
+const glbMm = doc.exportGLTF({ unit: "mm", nodeNameFormat: "productAndInstance" });
 doc.close();
 
 // Import with preserved metadata
 const imported = kernel.importXCAFFromSTEP(stepData);
 ```
 
-In an imported assembly, each component is a placed reference to a prototype label (a part or sub-assembly). To walk the assembly, resolve each component with `getReferredLabel` to reach the name, named sub-shapes, and children of the prototype. To author the same structure, add a compound with `doc.addShape(compound, { assembly: true })`.
+In an imported assembly, each component is a placed reference to a prototype label (a part or sub-assembly). To walk the assembly, resolve each component with `getReferredLabel` to reach the name, named sub-shapes, and children of the prototype. To author the same structure, add a compound with `doc.addShape(compound, { assembly: true })`. Many boolean results are a compound around one shape, its member. If the document does not hold such a compound, `addChild` places the member. It does this only if the member is not a compound or compsolid, and neither the compound nor the member has a location. Any other compound that the document does not hold becomes a sub-assembly of its members.
 
 ```typescript check doc
 import type { LabelTag } from "occt-wasm";
@@ -405,12 +413,12 @@ To generate the full docs locally, run `cd ts && npm run docs` (TypeDoc output).
 | ---------------- | -------------------------------------------------------------------------------------------------------------- |
 | **Primitives**   | Box, cylinder, sphere, cone, torus, ellipsoid, rectangle, half-space                                           |
 | **Booleans**     | Fuse, cut, common, intersect, section (by shape or plane) + multi-shape variants, intersection cells           |
-| **Modeling**     | Extrude, revolve, fillet and chamfer (per-edge radii/distances, tapered fillets), shell, offset, multi-face draft |
+| **Modeling**     | Extrude, revolve, fillet and chamfer (per-edge radii/distances, tapered fillets), concave fillet, shell, offset, multi-face draft |
 | **Sweeps**       | Pipe, loft, sweep, oriented sweep (fixed/Frenet/up-axis/auxiliary), draft prism, extrusion laws                |
 | **Construction** | Vertices, edges (line/arc/circle/ellipse/bezier/helix), wires, faces, solids, compounds, sewing                |
 | **Transforms**   | Translate, rotate, scale, mirror, align to bounding box, 3x4 matrix, linear/circular patterns                  |
-| **Topology**     | Shape type queries, type predicates, sub-shape extraction, adjacency, hash codes                               |
-| **Tessellation** | Triangle meshes (absolute or relative deflection), wireframe polylines (curve-sampled or mesh-aligned), per-face groups, batched meshing |
+| **Topology**     | Shape type queries, type predicates, sub-shape extraction, sub-shape positions and ancestors, adjacency, hash codes |
+| **Tessellation** | Triangle meshes (absolute or relative deflection), wireframe polylines (curve-sampled or mesh-aligned), per-face and per-edge groups named by hash and position, batched meshing |
 | **I/O**          | STEP (choice of length unit and AP203/AP214/AP242 protocol), STL (ASCII + binary), BREP (text + binary) import/export |
 | **Query**        | Bounding box, volume, surface area, length, center of mass, inertia tensor, point-in-solid, curvature          |
 | **Surfaces**     | Type, exact parameters, normal, UV bounds, point classification, B-spline construction                         |
@@ -452,10 +460,11 @@ To run the benchmarks locally, use `npx tsx test/benchmark.ts`.
 ### Building from Source
 
 ```bash
-# Prerequisites: Rust 1.95+, emsdk 5.0.3
+# Prerequisites: Rust 1.95+, emsdk 5.0.3, CMake, Ninja
 git clone --recurse-submodules https://github.com/andymai/occt-wasm
 cd occt-wasm
 npm install && cd ts && npm install && cd ..
+bash scripts/fetch-rapidjson.sh
 
 cargo xtask build       # Build OCCT + facade -> WASM
 cargo xtask test        # Run tests
@@ -517,6 +526,8 @@ This project is open source. Bug reports and feature requests are welcome in Git
 
 **Build tooling** (xtask, scripts, TypeScript wrapper): MIT OR Apache-2.0
 
-**Compiled WASM output**: LGPL-2.1-only (inherits from [OCCT](https://dev.opencascade.org/resources/download))
+**Compiled WASM output**: LGPL-2.1-only WITH OCCT-exception-1.0 (inherits from [OCCT](https://dev.opencascade.org/resources/download)). It uses facilities of the Open CASCADE Technology software.
+
+The npm package carries the license texts: `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE_LGPL_21.txt`, `OCCT_LGPL_EXCEPTION.txt` and `LICENSE_RAPIDJSON.txt`. Its `SOURCE.txt` names the release tag and the OCCT commit that built the WASM. If your app serves `occt-wasm.wasm`, pass the LGPL texts, `LICENSE_RAPIDJSON.txt` and that source location on to your users.
 
 The LGPL requires that end users can replace the LGPL component. A web application meets this requirement when it loads the `.wasm` file from a URL. Users can override that URL with `OcctKernel.init({ wasm: '...' })`. If you ship a desktop app with the WASM embedded, read the [GNU licenses FAQ](https://www.gnu.org/licenses/gpl-faq.html), which covers the LGPL.

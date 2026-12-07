@@ -8,8 +8,8 @@ use crate::host::GuestCall;
 use crate::kernel::checked_wasm_len;
 use crate::types::{
     AdaptiveVolume, BRepProperties, BoundingBox, CurveData, DocumentHandle, EdgeData,
-    EvolutionData, LabelInfo, Mesh, MeshBatch, NurbsCurveData, ProjectionData, ShapeHandle,
-    StepEntityImport, StepImport, SurfaceData,
+    EvolutionData, IndexedAncestors, LabelInfo, Mesh, MeshBatch, NurbsCurveData, ProjectionData,
+    ShapeHandle, StepEntityImport, StepImport, SurfaceData,
 };
 
 /// Named argument types for wide facade operations.
@@ -840,6 +840,60 @@ pub mod requests {
         /// Value of the facade parameter `rz`.
         pub rz: f64,
     }
+
+    /// Named arguments for the `xcafAddReference` facade operation.
+    #[derive(Debug, Clone, Copy)]
+    pub struct XcafAddReferenceRequest {
+        /// Value of the facade parameter `docId`.
+        pub doc_id: DocumentHandle,
+        /// Value of the facade parameter `parentLabelId`.
+        pub parent_label_id: i32,
+        /// Value of the facade parameter `prototypeLabelId`.
+        pub prototype_label_id: i32,
+        /// Value of the facade parameter `m00`.
+        pub m00: f64,
+        /// Value of the facade parameter `m01`.
+        pub m01: f64,
+        /// Value of the facade parameter `m02`.
+        pub m02: f64,
+        /// Value of the facade parameter `m03`.
+        pub m03: f64,
+        /// Value of the facade parameter `m10`.
+        pub m10: f64,
+        /// Value of the facade parameter `m11`.
+        pub m11: f64,
+        /// Value of the facade parameter `m12`.
+        pub m12: f64,
+        /// Value of the facade parameter `m13`.
+        pub m13: f64,
+        /// Value of the facade parameter `m20`.
+        pub m20: f64,
+        /// Value of the facade parameter `m21`.
+        pub m21: f64,
+        /// Value of the facade parameter `m22`.
+        pub m22: f64,
+        /// Value of the facade parameter `m23`.
+        pub m23: f64,
+    }
+
+    /// Named arguments for the `xcafExportGLBWithOptions` facade operation.
+    #[derive(Debug, Clone, Copy)]
+    pub struct XcafExportGlbWithOptionsRequest<'a> {
+        /// Value of the facade parameter `docId`.
+        pub doc_id: DocumentHandle,
+        /// Value of the facade parameter `linDeflection`.
+        pub lin_deflection: f64,
+        /// Value of the facade parameter `angDeflection`.
+        pub ang_deflection: f64,
+        /// Value of the facade parameter `unit`.
+        pub unit: &'a str,
+        /// Value of the facade parameter `nodeNameFormat`.
+        pub node_name_format: &'a str,
+        /// Value of the facade parameter `meshNameFormat`.
+        pub mesh_name_format: &'a str,
+        /// Value of the facade parameter `forceUVExport`.
+        pub force_uv_export: bool,
+    }
 }
 
 type MakeCircleEdgeAbi = TypedFunc<(f64, f64, f64, f64, f64, f64, f64), u32>;
@@ -876,6 +930,28 @@ type MirrorWithHistoryAbi = TypedFunc<(u32, f64, f64, f64, f64, f64, f64, u32, u
 type ScaleWithHistoryAbi = TypedFunc<(u32, f64, f64, f64, f64, u32, u32, i32), i32>;
 type ExtrudeWithHistoryAbi = TypedFunc<(u32, f64, f64, f64, u32, u32, i32), i32>;
 type OffsetWithHistoryAndJoinAbi = TypedFunc<(u32, f64, f64, u32, u32, i32, i32), i32>;
+type XcafExportGlbWithOptionsAbi =
+    TypedFunc<(u32, f64, f64, u32, u32, u32, u32, u32, u32, i32), i32>;
+type XcafAddReferenceAbi = TypedFunc<
+    (
+        u32,
+        i32,
+        i32,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+    ),
+    i32,
+>;
 type XcafAddComponentAbi = TypedFunc<(u32, i32, u32, f64, f64, f64, f64, f64, f64), i32>;
 type InterpolatePointsWithTangentsAbi = TypedFunc<(u32, u32, f64, f64, f64, f64, f64, f64), u32>;
 type LiftCurve2dToPlaneAbi =
@@ -1064,6 +1140,7 @@ struct ModelingExports {
     fillet_batch: FilletBatchAbi,
     offset_wire2_d: TypedFunc<(u32, f64, i32), u32>,
     reverse_surface_u: TypedFunc<(u32,), u32>,
+    fillet_concave: TypedFunc<(u32, u32, u32, f64), u32>,
     draft_prism: TypedFunc<(u32, f64, f64, f64, f64), u32>,
 }
 impl ModelingExports {
@@ -1096,6 +1173,7 @@ impl ModelingExports {
             fillet_batch: instance.get_typed_func(&mut *store, "occt_fillet_batch")?,
             offset_wire2_d: instance.get_typed_func(&mut *store, "occt_offset_wire2_d")?,
             reverse_surface_u: instance.get_typed_func(&mut *store, "occt_reverse_surface_u")?,
+            fillet_concave: instance.get_typed_func(&mut *store, "occt_fillet_concave")?,
             draft_prism: instance.get_typed_func(&mut *store, "occt_draft_prism")?,
         })
     }
@@ -1242,6 +1320,8 @@ struct TopologyExports {
     shape_orientation: TypedFunc<(u32,), i32>,
     iter_shapes: TypedFunc<(u32,), i32>,
     edge_to_face_map: TypedFunc<(u32, i32), i32>,
+    sub_shapes_indexed: TypedFunc<(u32, u32, u32, u32), i32>,
+    ancestors_indexed: TypedFunc<(u32, u32, u32, u32, u32), i32>,
     downcast: TypedFunc<(u32, u32, u32), u32>,
     adjacent_faces: TypedFunc<(u32, u32), i32>,
     shared_edges: TypedFunc<(u32, u32), i32>,
@@ -1268,6 +1348,8 @@ impl TopologyExports {
             shape_orientation: instance.get_typed_func(&mut *store, "occt_shape_orientation")?,
             iter_shapes: instance.get_typed_func(&mut *store, "occt_iter_shapes")?,
             edge_to_face_map: instance.get_typed_func(&mut *store, "occt_edge_to_face_map")?,
+            sub_shapes_indexed: instance.get_typed_func(&mut *store, "occt_sub_shapes_indexed")?,
+            ancestors_indexed: instance.get_typed_func(&mut *store, "occt_ancestors_indexed")?,
             downcast: instance.get_typed_func(&mut *store, "occt_downcast")?,
             adjacent_faces: instance.get_typed_func(&mut *store, "occt_adjacent_faces")?,
             shared_edges: instance.get_typed_func(&mut *store, "occt_shared_edges")?,
@@ -1662,6 +1744,8 @@ struct XcafExports {
     add_shape: TypedFunc<(u32, u32), i32>,
     add_assembly: TypedFunc<(u32, u32), i32>,
     add_component: XcafAddComponentAbi,
+    add_reference: XcafAddReferenceAbi,
+    set_length_unit: TypedFunc<(u32, u32, u32), i32>,
     set_color: TypedFunc<(u32, i32, f64, f64, f64), i32>,
     set_name: TypedFunc<(u32, i32, u32, u32), i32>,
     get_label_info: TypedFunc<(u32, i32), i32>,
@@ -1676,6 +1760,7 @@ struct XcafExports {
     export_step_with_options: TypedFunc<(u32, u32, u32, u32, u32), i32>,
     import_step: TypedFunc<(u32, u32), u32>,
     export_glb: TypedFunc<(u32, f64, f64), i32>,
+    export_glb_with_options: XcafExportGlbWithOptionsAbi,
 }
 impl XcafExports {
     fn resolve<T: 'static>(
@@ -1688,6 +1773,8 @@ impl XcafExports {
             add_shape: instance.get_typed_func(&mut *store, "occt_xcaf_add_shape")?,
             add_assembly: instance.get_typed_func(&mut *store, "occt_xcaf_add_assembly")?,
             add_component: instance.get_typed_func(&mut *store, "occt_xcaf_add_component")?,
+            add_reference: instance.get_typed_func(&mut *store, "occt_xcaf_add_reference")?,
+            set_length_unit: instance.get_typed_func(&mut *store, "occt_xcaf_set_length_unit")?,
             set_color: instance.get_typed_func(&mut *store, "occt_xcaf_set_color")?,
             set_name: instance.get_typed_func(&mut *store, "occt_xcaf_set_name")?,
             get_label_info: instance.get_typed_func(&mut *store, "occt_xcaf_get_label_info")?,
@@ -1707,6 +1794,8 @@ impl XcafExports {
                 .get_typed_func(&mut *store, "occt_xcaf_export_step_with_options")?,
             import_step: instance.get_typed_func(&mut *store, "occt_xcaf_import_step")?,
             export_glb: instance.get_typed_func(&mut *store, "occt_xcaf_export_glb")?,
+            export_glb_with_options: instance
+                .get_typed_func(&mut *store, "occt_xcaf_export_glb_with_options")?,
         })
     }
 }
@@ -4980,6 +5069,68 @@ impl crate::kernel::OcctKernel {
         self.read_vec_i32_result()
     }
 
+    /// Call the `subShapesIndexed` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn sub_shapes_indexed(
+        &mut self,
+        shape_id: ShapeHandle,
+        part_id: ShapeHandle,
+        shape_type: &str,
+    ) -> OcctResult<Vec<i32>> {
+        let guest_lengths = [checked_wasm_len(shape_type.len(), 1)?];
+        self.with_guest_buffers::<1, _>(|kernel, buffers| {
+            let guest_ptrs = [buffers.write(kernel, shape_type.as_bytes())?];
+            let len = kernel.generated.topology.sub_shapes_indexed.call_guest(
+                &mut kernel.store,
+                (shape_id.0, part_id.0, guest_ptrs[0], guest_lengths[0]),
+            )?;
+            if len < 0 {
+                return Err(kernel.read_last_error("sub_shapes_indexed"));
+            }
+            kernel.read_vec_i32_result()
+        })
+    }
+
+    /// Call the `ancestorsIndexed` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn ancestors_indexed(
+        &mut self,
+        id: ShapeHandle,
+        sub_type: &str,
+        ancestor_type: &str,
+    ) -> OcctResult<IndexedAncestors> {
+        let guest_lengths = [
+            checked_wasm_len(sub_type.len(), 1)?,
+            checked_wasm_len(ancestor_type.len(), 1)?,
+        ];
+        self.with_guest_buffers::<2, _>(|kernel, buffers| {
+            let guest_ptrs = [
+                buffers.write(kernel, sub_type.as_bytes())?,
+                buffers.write(kernel, ancestor_type.as_bytes())?,
+            ];
+            let len = kernel.generated.topology.ancestors_indexed.call_guest(
+                &mut kernel.store,
+                (
+                    id.0,
+                    guest_ptrs[0],
+                    guest_lengths[0],
+                    guest_ptrs[1],
+                    guest_lengths[1],
+                ),
+            )?;
+            if len < 0 {
+                return Err(kernel.read_last_error("ancestors_indexed"));
+            }
+            kernel.read_ancestors_result()
+        })
+    }
+
     /// Call the `downcast` OCCT facade operation.
     ///
     /// # Errors
@@ -6181,6 +6332,38 @@ impl crate::kernel::OcctKernel {
             kernel.check_error("loft_with_vertices")?;
             if result == 0 {
                 return Err(kernel.read_last_error("loft_with_vertices"));
+            }
+            Ok(ShapeHandle(result))
+        })
+    }
+
+    /// Call the `filletConcave` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn fillet_concave(
+        &mut self,
+        solid_id: ShapeHandle,
+        edge_ids: &[ShapeHandle],
+        radius: f64,
+    ) -> OcctResult<ShapeHandle> {
+        let guest_lengths = [checked_wasm_len(edge_ids.len(), 4)?];
+        self.with_guest_buffers::<1, _>(|kernel, buffers| {
+            let guest_ptrs = [buffers.write(
+                kernel,
+                &edge_ids
+                    .iter()
+                    .flat_map(|v| v.0.to_le_bytes())
+                    .collect::<Vec<_>>(),
+            )?];
+            let result = kernel.generated.modeling.fillet_concave.call_guest(
+                &mut kernel.store,
+                (solid_id.0, guest_ptrs[0], guest_lengths[0], radius),
+            )?;
+            kernel.check_error("fillet_concave")?;
+            if result == 0 {
+                return Err(kernel.read_last_error("fillet_concave"));
             }
             Ok(ShapeHandle(result))
         })
@@ -8393,6 +8576,59 @@ impl crate::kernel::OcctKernel {
         Ok(result)
     }
 
+    /// Call the `xcafAddReference` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn xcaf_add_reference(
+        &mut self,
+        request: requests::XcafAddReferenceRequest,
+    ) -> OcctResult<i32> {
+        let result = self.generated.xcaf.add_reference.call_guest(
+            &mut self.store,
+            (
+                request.doc_id.0,
+                request.parent_label_id,
+                request.prototype_label_id,
+                request.m00,
+                request.m01,
+                request.m02,
+                request.m03,
+                request.m10,
+                request.m11,
+                request.m12,
+                request.m13,
+                request.m20,
+                request.m21,
+                request.m22,
+                request.m23,
+            ),
+        )?;
+        self.check_error("xcaf_add_reference")?;
+        Ok(result)
+    }
+
+    /// Call the `xcafSetLengthUnit` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn xcaf_set_length_unit(&mut self, doc_id: DocumentHandle, unit: &str) -> OcctResult<()> {
+        let guest_lengths = [checked_wasm_len(unit.len(), 1)?];
+        self.with_guest_buffers::<1, _>(|kernel, buffers| {
+            let guest_ptrs = [buffers.write(kernel, unit.as_bytes())?];
+            let result = kernel.generated.xcaf.set_length_unit.call_guest(
+                &mut kernel.store,
+                (doc_id.0, guest_ptrs[0], guest_lengths[0]),
+            )?;
+            if result < 0 {
+                return Err(kernel.read_last_error("xcaf_set_length_unit"));
+            }
+            Ok(())
+        })
+    }
+
     /// Call the `xcafSetColor` OCCT facade operation.
     ///
     /// # Errors
@@ -8699,5 +8935,47 @@ impl crate::kernel::OcctKernel {
             return Err(self.read_last_error("xcaf_export_glb"));
         }
         self.read_bytes_result()
+    }
+
+    /// Call the `xcafExportGLBWithOptions` OCCT facade operation.
+    ///
+    /// # Errors
+    /// Returns an error if the WASM call traps, the operation fails,
+    /// or marshalling its arguments or results fails.
+    pub fn xcaf_export_glb_with_options(
+        &mut self,
+        request: requests::XcafExportGlbWithOptionsRequest<'_>,
+    ) -> OcctResult<Vec<u8>> {
+        let guest_lengths = [
+            checked_wasm_len(request.unit.len(), 1)?,
+            checked_wasm_len(request.node_name_format.len(), 1)?,
+            checked_wasm_len(request.mesh_name_format.len(), 1)?,
+        ];
+        self.with_guest_buffers::<3, _>(|kernel, buffers| {
+            let guest_ptrs = [
+                buffers.write(kernel, request.unit.as_bytes())?,
+                buffers.write(kernel, request.node_name_format.as_bytes())?,
+                buffers.write(kernel, request.mesh_name_format.as_bytes())?,
+            ];
+            let len = kernel.generated.xcaf.export_glb_with_options.call_guest(
+                &mut kernel.store,
+                (
+                    request.doc_id.0,
+                    request.lin_deflection,
+                    request.ang_deflection,
+                    guest_ptrs[0],
+                    guest_lengths[0],
+                    guest_ptrs[1],
+                    guest_lengths[1],
+                    guest_ptrs[2],
+                    guest_lengths[2],
+                    i32::from(request.force_uv_export),
+                ),
+            )?;
+            if len < 0 {
+                return Err(kernel.read_last_error("xcaf_export_glb_with_options"));
+            }
+            kernel.read_bytes_result()
+        })
     }
 }

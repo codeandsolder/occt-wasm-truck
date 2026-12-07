@@ -7,10 +7,10 @@ static void appendSpineGenerated(EvolutionData& evo, const TopoDS_Shape& spine,
     auto hashShape = [&](const TopoDS_Shape& s) -> int {
         return static_cast<int>(TopTools_ShapeMapHasher{}(s) % static_cast<size_t>(hashUpperBound));
     };
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces, spineEdges, profileEdges;
-    TopExp::MapShapes(result, TopAbs_FACE, faces);
-    TopExp::MapShapes(spine, TopAbs_EDGE, spineEdges);
-    TopExp::MapShapes(profile, TopAbs_EDGE, profileEdges);
+    TopologyIndex resultIndex(result), spineIndex(spine), profileIndex(profile);
+    const TopologyIndex::Map& faces = resultIndex.of(TopAbs_FACE);
+    const TopologyIndex::Map& spineEdges = spineIndex.of(TopAbs_EDGE);
+    const TopologyIndex::Map& profileEdges = profileIndex.of(TopAbs_EDGE);
     std::vector<int> generated, generatedAt;
     try {
         for (int i = 1; i <= spineEdges.Extent(); ++i) {

@@ -19,6 +19,14 @@ export interface Mesh {
     triangleCount: number;
     /** Per-face triangle groups: [triStart, triCount, faceHash] triples. Present when using meshShape(). */
     faceGroups?: Int32Array | undefined;
+    /**
+     * Each face group's face by position, one per group: its index in
+     * `getSubShapes(shape, "face")`. Unlike the group's hash, no two faces share
+     * one. A face with no triangulation has no group, and a face that two parents
+     * share has two, so a group's index is not always its face's position.
+     * Present when using meshShape().
+     */
+    faceGroupsIndexed?: Int32Array | undefined;
     /** Number of face groups. Present when using meshShape(). */
     faceCount?: number | undefined;
 }
@@ -88,7 +96,10 @@ export interface NeutralPlane {
     normal: Vec3;
 }
 
-/** Length unit a STEP file is written in. Shapes are always modeled in millimeters. */
+/**
+ * Length unit of a STEP file, or of an `XCAFDocument`. The kernel's own shapes
+ * and its STEP imports are in millimeters.
+ */
 export type LengthUnit = "mm" | "cm" | "m" | "km" | "inch" | "ft" | "mi" | "mil" | "um" | "uin";
 
 /**
@@ -101,9 +112,10 @@ export type StepSchema = "AP203" | "AP214" | "AP242";
 /** Options for STEP export. */
 export interface StepExportOptions {
     /**
-     * Unit the file's lengths are written in (default `"mm"`). The geometry is
-     * scaled on the way out, so a 25.4 mm edge reads as 1 in an `"inch"` file
-     * and imports back as 25.4 mm.
+     * Unit the file's lengths are written in. The geometry is scaled on the way
+     * out, so a 25.4 mm edge reads as 1 in an `"inch"` file and imports back as
+     * 25.4 mm. Default: `"mm"`, except that an `XCAFDocument` writes the unit
+     * its `setLengthUnit` declared.
      */
     unit?: LengthUnit | undefined;
     /**
@@ -242,6 +254,17 @@ export interface AddChildOptions extends LabelOptions {
     location?: Location | undefined;
 }
 
+/** Options for {@link XCAFDocument.addReference}. */
+export interface AddReferenceOptions extends LabelOptions {
+    /**
+     * Placement relative to the parent, as a 3x4 row-major matrix
+     * (`[r00,r01,r02,tx, r10,r11,r12,ty, r20,r21,r22,tz]`), the layout
+     * `XCAFDocument.getLocation` returns. It must be rigid: a rotation and a
+     * translation. Default: identity.
+     */
+    matrix?: readonly number[] | undefined;
+}
+
 /** Metadata for a label in an XCAF document. */
 export interface LabelInfo {
     /** Numeric label ID within the document. */
@@ -267,12 +290,45 @@ export interface LabelInfo {
     shapeHandle: ShapeHandle | null;
 }
 
+/**
+ * How glTF export names nodes and meshes, after the XCAF labels they come
+ * from: the product (the part or assembly a label defines), the instance (the
+ * component that places it), a fallback between the two, or both, as
+ * `"Product [Instance]"`. `"productAndInstanceAndOcaf"` appends the label's
+ * OCAF entry, and `"empty"` writes no name.
+ */
+export type GLTFNameFormat =
+    | "empty"
+    | "product"
+    | "instance"
+    | "instanceOrProduct"
+    | "productOrInstance"
+    | "productAndInstance"
+    | "productAndInstanceAndOcaf";
+
 /** Options for glTF export via XCAF. */
 export interface GLTFExportOptions {
-    /** Maximum chord deviation for mesh generation. */
+    /** Maximum chord deviation for mesh generation, in the document's unit. */
     linearDeflection?: number | undefined;
     /** Maximum angular deviation in radians for mesh generation. */
     angularDeflection?: number | undefined;
+    /**
+     * Unit the GLB's lengths are written in (default `"m"`, the unit glTF
+     * specifies). The geometry is scaled from the unit the document declares,
+     * so a 25.4 mm edge reads as 1 with `"inch"`; a document that declares no
+     * unit is written unscaled. Any unit but meters departs from the glTF
+     * specification.
+     */
+    unit?: LengthUnit | undefined;
+    /** How nodes are named (default `"instanceOrProduct"`). */
+    nodeNameFormat?: GLTFNameFormat | undefined;
+    /** How meshes are named (default `"product"`). */
+    meshNameFormat?: GLTFNameFormat | undefined;
+    /**
+     * Write texture coordinates (`TEXCOORD_0`) for every primitive, also for
+     * parts without a texture (default `false`).
+     */
+    forceUVExport?: boolean | undefined;
 }
 
 /**
@@ -611,12 +667,30 @@ export interface CurvatureData {
     mean: number;
 }
 
+/**
+ * Which sub-shapes of one kind hold each sub-shape of a lower kind, all by
+ * position: sub-shape `i`'s holders are `values[offsets[i]]` up to
+ * `values[offsets[i + 1]]`, each once and ascending. `offsets` has one entry
+ * more than there are sub-shapes. From {@link OcctKernel.ancestorsIndexed}.
+ */
+export interface IndexedAncestors {
+    offsets: Int32Array;
+    values: Int32Array;
+}
+
 /** Polyline edge data from wireframe tessellation. */
 export interface EdgeData {
     /** XYZ interleaved edge sample points. Length = pointCount. */
     points: Float32Array;
     /** Per-edge groups: [pointStart, pointCount, edgeHash] triples. */
     edgeGroups: Int32Array;
+    /**
+     * Each edge group's edge by position, one per group: its index in
+     * `getSubShapes(shape, "edge")`. Unlike the group's hash, no two edges share
+     * one. An edge with nothing to draw, such as a degenerate one, has no group,
+     * so a group's index is not always its edge's position.
+     */
+    edgeGroupsIndexed: Int32Array;
     /** Total number of floats in points (= number of XYZ coords). */
     pointCount: number;
     /** Number of distinct edges. */
@@ -625,10 +699,14 @@ export interface EdgeData {
 
 /**
  * Shape history data from an operation that tracks face and edge evolution.
- * Faces are reported for the input face hashes passed in. Edges are reported
+ * Faces are reported for the input face hashes passed in; to report every face,
+ * pass every input face's hash (`subShapeHashes(shape, "face", bound)`), and
+ * an empty list reports none. Edges are reported
  * for every edge of the input, best effort: if OCCT fails while answering for
  * an input's edges, that input contributes no edge entries and the operation
- * still succeeds.
+ * still succeeds. Where an input sub-shape the operation left untouched sits in
+ * the result is `subShapesIndexed(result, input, type)`
+ * ({@link OcctKernel.subShapesIndexed}).
  *
  * `modified`, `generated`, `edgeModified` and `edgeGenerated` are run-length
  * encoded as `[inputHash, count, resultHash, ...]`, one group per input shape
@@ -933,7 +1011,7 @@ function parseFaultyEdges(message: string): ShapeHandle[] | undefined {
 /** Operation categories used to infer error codes from context. */
 const BOOLEAN_OPS = new Set(["fuse", "cut", "common", "intersect", "section", "sectionPlane", "fuseAll", "cutAll", "split", "booleanPipeline", "fuseWithHistory", "cutWithHistory", "intersectWithHistory"]);
 const TESSELLATION_OPS = new Set(["tessellate", "wireframe", "meshShape", "meshBatch"]);
-const IO_OPS = new Set(["importStep", "exportStep", "importStl", "exportStl", "toBREP", "fromBREP", "toBREPBinary", "fromBREPBinary", "xcafExportSTEP", "xcafImportSTEP", "xcafExportGLTF", "xcafExportGLB"]);
+const IO_OPS = new Set(["importStep", "exportStep", "importStl", "exportStl", "toBREP", "fromBREP", "toBREPBinary", "fromBREPBinary", "xcafExportSTEP", "xcafImportSTEP", "xcafExportGLTF", "xcafExportGLB", "xcafExportGLBWithOptions"]);
 const HEALING_OPS = new Set(["fixShape", "unifySameDomain", "unifySameDomainWithHistory", "healSolid", "healFace", "healWire", "fixFaceOrientations", "removeDegenerateEdges", "fixWireOnFace", "buildCurves3d"]);
 
 /**

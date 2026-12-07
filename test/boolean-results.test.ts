@@ -4,25 +4,15 @@
  * pins how these are built; this pins what they produce.
  */
 import { describe, it, expect, beforeAll, afterEach, afterAll } from "vitest";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadTestKernel } from "./kernel-fixture.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let kernel: any;
 const BOUND = 1_000_000;
 
 beforeAll(async () => {
-    const jsPath = resolve(__dirname, "../dist/occt-wasm.js");
-    const wasmPath = resolve(__dirname, "../dist/occt-wasm.wasm");
-    const createModule = (await import(jsPath)).default;
-    const Module = await createModule({
-        locateFile: (p: string) => (p.endsWith(".wasm") ? wasmPath : p),
-    });
-    const mod = await import(resolve(__dirname, "../ts/src/index.ts"));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    kernel = new (mod.OcctKernel as any)(Module);
+    kernel = (await loadTestKernel()).kernel;
 }, 30_000);
 
 afterEach(() => kernel.releaseAll());

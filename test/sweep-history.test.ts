@@ -4,25 +4,15 @@
  * each swept face must touch the profile edge reported for it.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadTestKernel } from "./kernel-fixture.js";
 import type { EvolutionData, OcctKernel, ShapeHandle, Vec3 } from "../ts/src/index.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let kernel: OcctKernel;
 const BOUND = 1_000_000_000;
 
 beforeAll(async () => {
-    const jsPath = resolve(__dirname, "../dist/occt-wasm.js");
-    const wasmPath = resolve(__dirname, "../dist/occt-wasm.wasm");
-    const createModule = (await import(jsPath)).default;
-    const Module = await createModule({
-        locateFile: (path: string) => (path.endsWith(".wasm") ? wasmPath : path),
-    });
-    const mod = await import(resolve(__dirname, "../ts/src/index.ts"));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    kernel = new (mod.OcctKernel as any)(Module);
+    kernel = (await loadTestKernel()).kernel;
 }, 30_000);
 
 afterEach(() => kernel.releaseAll());

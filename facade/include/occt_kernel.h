@@ -1,23 +1,34 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "mesh_results.h"
 
+#include <BRepBuilderAPI_MakeShape.hxx>
+#include <BRepTools_Modifier.hxx>
 #include <DESTEP_Parameters.hxx>
+#include <GeomAbs_JoinType.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <RWMesh_NameFormat.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TDF_Label.hxx>
 #include <TDocStd_Application.hxx>
 #include <TDocStd_Document.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Shape.hxx>
 #include <UnitsMethods_LengthUnit.hxx>
-
-#include <TopAbs_ShapeEnum.hxx>
+#include <gp_Trsf.hxx>
 
 class gp_Pnt;
 
@@ -33,18 +44,126 @@ struct StepEntityReadData {
 };
 StepEntityReadData readStepEntity(const std::string& data, uint32_t id);
 
-TopAbs_ShapeEnum parseShapeType(const std::string& type);
 std::vector<double> tessellateTriangleCoordinates(const TopoDS_Shape& shape, double linearDeflection, double angularDeflection);
 std::vector<double> signedFaceVolumeIntegrals(const TopoDS_Shape& shape, const gp_Pnt& reference, double epsilon);
 
+class BRepOffsetAPI_MakeThickSolid;
 class BRepOffsetAPI_ThruSections;
 class Bnd_Box;
+class Standard_Failure;
 class BRepTools_History;
 class GProp_GProps;
+class XCAFDoc_ShapeTool;
 
 // XCAF helpers (defined in kernel.cpp, used by generated xcaf methods)
 const Handle(TDocStd_Application) & getXCAFApp();
 TDF_Label lookupLabel(const std::map<int, TDF_Label>& registry, int labelId);
+// True when `target` is `item`, or sits inside it through references and components.
+bool xcafContains(const TDF_Label& item, const TDF_Label& target);
+// True when a component made from `shape` would put `target` inside itself. It follows
+// the search XCAFDoc_ShapeTool::AddShape makes for labels to reuse. When `target` is a
+// part whose geometry is about to move to a prototype, a match with `target` itself
+// stands for that prototype.
+bool xcafShapeHolds(const XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape,
+                    const TDF_Label& target, bool targetMovesItsGeometry);
+// The geometry of `label` if it is a part that has any, which has to move to a part of its
+// own before the label can take components. A null shape otherwise.
+TopoDS_Shape xcafGeometryToMove(const TDF_Label& label);
+// A rigid placement from a 3x4 row-major matrix. Throws for a scale, a shear or a mirror.
+gp_Trsf xcafRigidPlacement(const std::array<double, 12>& matrix, const char* op);
+// What a component made from `shape` places. A compound that the document does not hold,
+// with one member that is no compound or compsolid, stands for that member if neither has
+// a location, because a split only adds an assembly level around it. Storing the compound as
+// one part instead is no answer: a STEP file then holds the member's geometry again for
+// each compound around it. A member with a location keeps the split, because addShape
+// would need a second, located label for it, which a STEP file places a second time. A
+// location that moves nothing counts as none: OCCT's split writes one into the compound it
+// is given, so the answer would otherwise depend on where the compound had been before.
+TopoDS_Shape xcafSoleMember(const XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape);
+// What addShape adds for `shape`. The document holds no label for a compound that
+// addChild placed as its member, so adding that compound would store its geometry a second
+// time. It stands for the member again, also when it is moved. The member takes the
+// compound's location and not its own, which a split elsewhere can write. `wrappers` holds
+// those compounds without a location.
+TopoDS_Shape
+xcafStandIn(const XCAFDoc_ShapeTool& shapeTool,
+            const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& wrappers,
+            const TopoDS_Shape& shape);
+// XCAFDoc_ShapeTool::AddShape with a compound split into an assembly. For a shape the
+// document already holds it skips OCCT's prepare step, which changes nothing in what is
+// found, walks a shared nest of compounds once for each use, and rewrites the caller's
+// compounds in place.
+TDF_Label xcafAddAsAssembly(XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape);
+// An assembly stores a compound of its components. The facade rebuilds a compound when
+// something reads it, not after every component. `stale` holds the assemblies whose
+// compound is out of date. With an assembly it holds every assembly above it, so a label
+// that is not in `stale` has nothing stale inside.
+//
+// Call after `assembly` gains a component.
+void xcafMarkStale(std::unordered_set<TDF_Label>& stale, const TDF_Label& assembly);
+// Call before the shape of `label` is read.
+void xcafUpdate(std::unordered_set<TDF_Label>& stale, const TDF_Label& label);
+// Call before a writer reads the document.
+void xcafUpdateAll(std::unordered_set<TDF_Label>& stale);
+// Call before XCAFDoc_ShapeTool::AddShape, which reuses labels by shape: it must not
+// reuse an assembly through a compound that no longer describes it.
+void xcafUpdateBeforeAddShape(const XCAFDoc_ShapeTool& shapeTool,
+                              std::unordered_set<TDF_Label>& stale, const TopoDS_Shape& shape);
+
+// OCCT's pipe sweeps do not check their inputs, and a Release build has none of OCCT's own
+// guards: a null shape, or a wire with no edge, a degenerate edge or no length, can be a
+// WASM trap. Call these before the shapes reach MakePipe or MakePipeShell.
+// A spine, or an auxiliary spine: `what` names it in the error.
+void requireSweepWire(const TopoDS_Shape& wire, const char* op, const char* what);
+// A profile, which may be any shape. No wire in it may be empty and no edge degenerate;
+// a profile that is itself a wire or an edge also needs a length.
+void requireSweepProfile(const TopoDS_Shape& profile, const char* op);
+// The most spans a sweep of `profile` can be allowed. OCCT sizes a buffer as spans times
+// coefficients times the section's poles, in doubles, and the byte count wraps in 32 bits:
+// past that, the write runs over other memory and every later call fails.
+int sweepSegmentLimit(const TopoDS_Shape& profile);
+
+// Gives each edge the curve inside its Geom_TrimmedCurve, over the same range, so no pcurve
+// or parameter changes. GTransform wraps every edge curve in one. Where a fillet ends, OCCT
+// casts the next edge's curve to a spline without looking inside a wrapper
+// (ChFi3d_Builder_C1), and can then take far too much material away. It changes the edges of
+// `shape` themselves, so give it only a shape that shares no edge with another.
+void unwrapEdgeCurves(const TopoDS_Shape& shape);
+// A compound that wraps a single shape, at any depth, stands for that shape. A boolean
+// result can be such a compound, and OCCT's offset builders give a shell back for one.
+TopoDS_Shape soleMember(const TopoDS_Shape& shape);
+// OCCT's offset builders can report success and hold no shape, or an empty one.
+const TopoDS_Shape& requireShape(const TopoDS_Shape& shape, const char* op);
+// The text of an error that names its operation. OCCT raises some failures with no text, and
+// an error that reads "shell: " says nothing, so the text is then the name of the exception.
+std::string failureMessage(const char* op, const Standard_Failure& failure);
+// An inward shell, offset or thicken of a solid that reaches past the middle of a thin part can
+// leave a solid with no volume, the input as it was, or a solid that is not valid. `depth` is how
+// far the walls move inward. A move outward (not above 0) can only fail by a result that is not
+// valid.
+const TopoDS_Shape& requireInwardResult(const TopoDS_Shape& result, const TopoDS_Shape& input,
+                                        double depth, const char* op);
+// Builds the shell of `solid` less `openFaces` into `maker`, `thickness` inward (outward when
+// negative), or throws an error that names `op`. An inward shell that fails where the same shell
+// at a hundredth of the depth builds says that the depth is too large for the solid.
+void buildThickSolid(BRepOffsetAPI_MakeThickSolid& maker, const TopoDS_Shape& solid,
+                     const NCollection_List<TopoDS_Shape>& openFaces, double thickness,
+                     double tolerance, GeomAbs_JoinType join, const char* op);
+// The shell of `solid` less `openFaces`, as `buildThickSolid` builds it. OCCT cannot build an
+// outward shell around a concave edge, so there the shell is cut from the offset of the solid
+// when every open face is a flat face of the solid, no part of the solid reaches past its plane,
+// and no other face lies on it. Throws for a result that is not valid.
+TopoDS_Shape thickSolid(const TopoDS_Shape& solid, const NCollection_List<TopoDS_Shape>& openFaces,
+                        double thickness, double tolerance, GeomAbs_JoinType join, const char* op);
+
+// Cuts a round channel along each edge: the solid less everything within `radius` of the
+// edges, as a circle swept along them would cut it. Edges that meet in pairs are swept as one
+// chain with mitered corners, so a pocket's rim comes out sharp at its inner corners. Where a
+// chain ends against a flat face that its edge runs into at a slant, the scoop runs on to that
+// face, within the face, and no further. Other ends are square. It throws where the scoop would
+// cross itself, and for an edge with a corner inside it.
+TopoDS_Shape coveEdges(const TopoDS_Shape& solid, const std::vector<TopoDS_Shape>& edges,
+                       double radius);
 
 // STL bytes to a face soup, as StlAPI_Reader reads a file; a null shape on failure.
 TopoDS_Shape readStl(const std::string& data);
@@ -76,6 +195,38 @@ struct UnifyOptions {
 TopoDS_Shape unifyCopy(const TopoDS_Shape& shape, const UnifyOptions& options,
                        Handle(BRepTools_History) * history);
 
+// `shape` with a line on each straight edge that carries a Bezier or BSpline of
+// degree 1 instead, as every straight edge a ruled loft makes does. OCCT picks
+// its exact line solutions by curve type, so such an edge sends each intersection
+// it is part of down the general numeric path. `shape` itself when it has none.
+TopoDS_Shape straightenEdges(const TopoDS_Shape& shape);
+
+// A built loft with its edges straightened, and the loft's history in terms of
+// that result.
+class StraightenedLoft final : public BRepBuilderAPI_MakeShape {
+  public:
+    explicit StraightenedLoft(BRepOffsetAPI_ThruSections& loft);
+
+    const NCollection_List<TopoDS_Shape>& Generated(const TopoDS_Shape& shape) override;
+    const NCollection_List<TopoDS_Shape>& Modified(const TopoDS_Shape& shape) override;
+    bool IsDeleted(const TopoDS_Shape& shape) override;
+    const TopoDS_Shape& FirstShape() const {
+        return first_;
+    }
+    const TopoDS_Shape& LastShape() const {
+        return last_;
+    }
+
+  private:
+    TopoDS_Shape image(const TopoDS_Shape& shape) const;
+    const NCollection_List<TopoDS_Shape>& images(const NCollection_List<TopoDS_Shape>& shapes);
+
+    BRepOffsetAPI_ThruSections& loft_;
+    std::unique_ptr<BRepTools_Modifier> modifier_;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> lofted_;
+    TopoDS_Shape first_, last_;
+};
+
 // Surface-tight bounds. BRepBndLib::AddOptimal can stop short of a BSpline
 // surface's extreme (its sampling skips the cell that holds it), so each
 // BSpline/Bezier face's extremes are certified against its control net.
@@ -100,6 +251,28 @@ StepWriteOptions stepWriteOptions(const std::string& unit, const std::string& sc
 std::string writeStep(const TopoDS_Shape& shape, const StepWriteOptions& options, const char* op);
 std::string writeStep(const Handle(TDocStd_Document) & doc, const StepWriteOptions& options,
                       const char* op);
+
+// How an XCAF document is written as glTF. An option left empty keeps what
+// RWGltf_CafWriter does by default, which is what xcafExportGLB writes.
+struct GltfWriteOptions {
+    // The unit the GLB's lengths are written in; the writer's default is meters.
+    std::optional<UnitsMethods_LengthUnit> unit;
+    std::optional<RWMesh_NameFormat> nodeNameFormat;
+    std::optional<RWMesh_NameFormat> meshNameFormat;
+    bool forceUVExport = false;
+};
+
+// A length unit name (as for STEP) and node and mesh name format names
+// ("product", "productAndInstance", ...) for glTF export, case-insensitive;
+// an empty name keeps the writer's default.
+GltfWriteOptions gltfWriteOptions(const std::string& unit, const std::string& nodeNameFormat,
+                                  const std::string& meshNameFormat, bool forceUVExport,
+                                  const char* op);
+
+// GLB bytes for an XCAF document: tessellates its free shapes, then writes the
+// document as `options` asks.
+std::string writeGlb(const Handle(TDocStd_Document) & doc, double linDeflection,
+                     double angDeflection, const GltfWriteOptions& options, const char* op);
 
 // For OCCT writers that only take a file name: runs `write` on a "mem://" URL
 // ending in `extension`, which OCCT's file system keeps in memory, and returns
@@ -157,6 +330,41 @@ struct EvolutionData {
     std::vector<int> firstShapeIndexed;
     std::vector<int> lastShapeIndexed;
     std::vector<int> spineGeneratedIndexed;
+};
+
+TopAbs_ShapeEnum parseShapeType(const std::string& name);
+
+/// A shape's sub-shapes by kind, in `TopExp::MapShapes` order. Every position that the
+/// facade reports uses this order. Each kind is mapped on first use.
+class TopologyIndex {
+  public:
+    using Map = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+    /// Which of the shape's sub-shapes of one kind hold each of its sub-shapes of a
+    /// lower kind, all by position: sub-shape `i`'s holders are `values[offsets[i]]`
+    /// up to `values[offsets[i + 1]]`, each once and ascending. `offsets` has one
+    /// entry more than there are sub-shapes.
+    struct Ancestors {
+        std::vector<int> offsets;
+        std::vector<int> values;
+    };
+
+    explicit TopologyIndex(const TopoDS_Shape& shape) : shape_(shape) {}
+
+    const Map& of(TopAbs_ShapeEnum kind);
+    int count(TopAbs_ShapeEnum kind) {
+        return of(kind).Extent();
+    }
+    /// `s`'s position among the shape's sub-shapes of its kind, or -1 where the shape
+    /// does not hold it.
+    int positionOf(const TopoDS_Shape& s);
+    /// Cached for each pair. `ancestor` must be a kind that holds `sub`.
+    const Ancestors& ancestors(TopAbs_ShapeEnum sub, TopAbs_ShapeEnum ancestor);
+
+  private:
+    TopoDS_Shape shape_;
+    std::array<std::unique_ptr<Map>, TopAbs_SHAPE> maps_;
+    std::map<int, std::unique_ptr<Ancestors>> ancestors_;
 };
 
 /// Projection result (hidden line removal).
@@ -258,6 +466,7 @@ class OcctKernel {
     void release(uint32_t id);
     void releaseAll();
     uint32_t getShapeCount();
+    uint32_t topologyIndexCount();
     uint32_t checkpoint();
     void releaseSince(uint32_t mark);
 
@@ -324,6 +533,7 @@ class OcctKernel {
     uint32_t loft(std::vector<uint32_t> wireIds, bool isSolid, bool ruled);
     uint32_t loftWithVertices(std::vector<uint32_t> wireIds, bool isSolid, bool ruled,
                               uint32_t startVertexId, uint32_t endVertexId);
+    uint32_t filletConcave(uint32_t solidId, std::vector<uint32_t> edgeIds, double radius);
     uint32_t sweep(uint32_t wireId, uint32_t spineId, int transitionMode);
     uint32_t sweepPipeShell(uint32_t profileId, uint32_t spineId, bool freenet, bool smooth);
     uint32_t sweepOriented(uint32_t profileId, uint32_t spineId, int mode, double upX, double upY,
@@ -439,6 +649,10 @@ class OcctKernel {
     std::vector<uint32_t> adjacentFaces(uint32_t shapeId, uint32_t faceId);
     std::vector<uint32_t> iterShapes(uint32_t id);
     std::vector<int> edgeToFaceMap(uint32_t id, int hashUpperBound);
+    std::vector<int> subShapesIndexed(uint32_t shapeId, uint32_t partId,
+                                      const std::string& shapeType);
+    std::vector<int> ancestorsIndexed(uint32_t id, const std::string& subType,
+                                      const std::string& ancestorType);
 
     // --- Tessellation / Mesh ---
     // Exact triangle coordinates (nine f64 scalars per triangle, in world space).
@@ -638,6 +852,10 @@ class OcctKernel {
     void xcafClose(uint32_t docId);
     int xcafAddShape(uint32_t docId, uint32_t shapeId);
     int xcafAddAssembly(uint32_t docId, uint32_t shapeId);
+    void xcafSetLengthUnit(uint32_t docId, const std::string& unit);
+    int xcafAddReference(uint32_t docId, int parentLabelId, int prototypeLabelId, double m00,
+                         double m01, double m02, double m03, double m10, double m11, double m12,
+                         double m13, double m20, double m21, double m22, double m23);
     int xcafAddComponent(uint32_t docId, int parentLabelId, uint32_t shapeId, double tx, double ty,
                          double tz, double rx, double ry, double rz);
     void xcafSetColor(uint32_t docId, int labelId, double r, double g, double b);
@@ -656,6 +874,9 @@ class OcctKernel {
     uint32_t xcafImportSTEP(const std::string& stepData);
     std::string xcafExportGLTF(uint32_t docId, double linDeflection, double angDeflection);
     std::string xcafExportGLB(uint32_t docId, double linDeflection, double angDeflection);
+    std::string xcafExportGLBWithOptions(uint32_t docId, double linDeflection, double angDeflection,
+                                         const std::string& unit, const std::string& nodeNameFormat,
+                                         const std::string& meshNameFormat, bool forceUVExport);
 
     // --- Surface-based edge/face ---
     uint32_t makeFaceOnSurface(uint32_t faceId, uint32_t wireId);
@@ -718,11 +939,23 @@ class OcctKernel {
 
     uint32_t store(const TopoDS_Shape& shape);
     const TopoDS_Shape& get(uint32_t id) const;
+    /// The stored shape's topology index, kept in its arena entry from now until the
+    /// shape is released. Only a call that answers by position asks for this.
+    TopologyIndex& keptTopology(uint32_t id);
+    /// The index that the entry keeps, if there is one. If not, `scratch`, which must
+    /// index the same shape.
+    TopologyIndex& topologyFor(uint32_t id, TopologyIndex& scratch);
     TopoDS_Shape normalizeSolidOrientation(const TopoDS_Shape& shape);
-    MeshData buildMeshData(const TopoDS_Shape& shape, double linearDeflection,
-                           double angularDeflection, bool relative);
+    MeshData buildMeshData(uint32_t id, double linearDeflection, double angularDeflection,
+                           bool relative);
 
-    std::unordered_map<uint32_t, TopoDS_Shape> arena_;
+    /// A stored shape never changes, so its index stays correct. The erase of the entry
+    /// frees both.
+    struct ArenaEntry {
+        TopoDS_Shape shape;
+        std::unique_ptr<TopologyIndex> topology;
+    };
+    std::unordered_map<uint32_t, ArenaEntry> arena_;
     uint32_t nextId_ = 1;
 
     // XCAF document storage
@@ -731,10 +964,19 @@ class OcctKernel {
         std::map<int, TDF_Label> labelRegistry;
         std::unordered_map<TDF_Label, int> labelIds;
         int nextLabelId = 1;
+        std::unordered_set<TDF_Label> staleAssemblies;
+        // The compounds that addChild placed as their member: see xcafStandIn.
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> soleWrappers;
+        // The unit a STEP export writes when the caller names none.
+        UnitsMethods_LengthUnit lengthUnit = UnitsMethods_LengthUnit_Millimeter;
     };
     // One facade ID per TDF_Label for the document's lifetime, so repeated
     // traversals hand back the same tags instead of growing the registry.
     static int registerLabel(XCAFDocRecord& record, const TDF_Label& label);
+    // Turns a part into an assembly whose first component, at identity, is the geometry
+    // `own` it had: XDE has no part that also has components.
+    static void movePartGeometry(XCAFDocRecord& record, const TDF_Label& part,
+                                 const TopoDS_Shape& own);
     std::map<uint32_t, XCAFDocRecord> xcafDocs_;
     uint32_t nextXcafId_ = 1;
 };
