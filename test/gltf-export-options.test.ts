@@ -5,23 +5,16 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from "vitest";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { loadTestKernel } from "./kernel-fixture.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let kernel: any;
 let OcctErrorCode: any;
 
 beforeAll(async () => {
-    const jsPath = resolve(__dirname, "../dist/occt-wasm.js");
-    const wasmPath = resolve(__dirname, "../dist/occt-wasm.wasm");
-    const createModule = (await import(jsPath)).default;
-    const Module = await createModule({
-        locateFile: (p: string) => (p.endsWith(".wasm") ? wasmPath : p),
-    });
-    const mod = await import(resolve(__dirname, "../ts/src/index.ts"));
-    kernel = new (mod.OcctKernel as any)(Module);
+    const loaded = await loadTestKernel();
+    kernel = loaded.kernel;
+    const mod = loaded.mod;
     OcctErrorCode = mod.OcctErrorCode;
 }, 30_000);
 

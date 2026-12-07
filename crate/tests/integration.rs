@@ -773,7 +773,17 @@ fn xcaf_add_component_places_a_one_solid_compound_as_a_part() {
     let wrapper = kernel.make_compound(&[solid]).unwrap();
 
     let placed = kernel
-        .xcaf_add_component(doc, root, wrapper, 30.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        .xcaf_add_component(occt_wasm::XcafAddComponentRequest {
+            doc_id: doc,
+            parent_label_id: root,
+            shape_id: wrapper,
+            tx: 30.0,
+            ty: 0.0,
+            tz: 0.0,
+            rx: 0.0,
+            ry: 0.0,
+            rz: 0.0,
+        })
         .unwrap();
     let part = kernel.xcaf_get_referred_label(doc, placed).unwrap();
     assert!(!kernel.xcaf_get_label_info(doc, part).unwrap().is_assembly);
