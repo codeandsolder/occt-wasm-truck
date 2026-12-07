@@ -61,7 +61,7 @@ The crate exposes the full OCCT facade — 170+ methods generated from the same 
 | **Sweeps** | `pipe`, `loft`, `sweep`, `draft_prism` |
 | **Construction** | `make_vertex/edge/wire/face/solid`, `sew`, `make_compound`, B-spline surface fitting |
 | **Transforms** | `translate`, `rotate`, `scale`, `mirror`, batch transforms |
-| **Topology** | `get_shape_type`, `get_sub_shapes`, `outer_wire`, `shared_edges`, `distance_between` |
+| **Topology** | `get_shape_type`, `get_sub_shapes`, `sub_shapes_indexed`, `ancestors_indexed`, `outer_wire`, `shared_edges`, `distance_between` |
 | **Tessellation** | `tessellate` (triangles), `mesh_shape` (with face groups), `mesh_batch` |
 | **I/O** | STEP (import/export), STL (import/export), glTF export |
 | **Query** | volume, surface area, length, center of mass, curvature |
@@ -156,6 +156,8 @@ For higher-level CAD in TypeScript, see [brepjs](https://github.com/andymai/brep
 ## License
 
 - **Crate / wrapper code**: MIT OR Apache-2.0
-- **Embedded WASM binary** (the OCCT build): LGPL-2.1-only, inherited from [OCCT](https://dev.opencascade.org/resources/download)
+- **Embedded WASM binary** (the OCCT build): LGPL-2.1-only WITH OCCT-exception-1.0, inherited from [OCCT](https://dev.opencascade.org/resources/download). It uses facilities of the Open CASCADE Technology software.
+
+The crate carries the license texts (`LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE_LGPL_21.txt`, `OCCT_LGPL_EXCEPTION.txt`, `LICENSE_RAPIDJSON.txt`). Its `SOURCE.txt` names the release tag and the OCCT commit that built the WASM.
 
 The LGPL requires that end users can replace the LGPL component. Because this crate ships a pre-built WASM, replacement is possible by forking and rebuilding from the [`occt-wasm` repo](https://github.com/andymai/occt-wasm). If you ship a closed-source product, read the [GNU licenses FAQ](https://www.gnu.org/licenses/gpl-faq.html), which covers the LGPL.

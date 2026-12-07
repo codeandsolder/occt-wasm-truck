@@ -99,6 +99,7 @@ pub struct BoundingBox {
 
 /// Triangle mesh data from tessellation.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Mesh {
     /// Vertex positions, xyz interleaved. Length = `vertex_count * 3`.
     pub positions: Vec<f32>,
@@ -108,10 +109,16 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     /// Per-face groups: `[tri_start, tri_count, face_hash]` repeated.
     pub face_groups: Vec<i32>,
+    /// Each face group's face by position, one per group: its index in
+    /// `get_sub_shapes(shape, "face")`. Unlike the group's hash, no two faces
+    /// share one. A face with no triangulation has no group, and a face that two
+    /// parents share has two, so a group's index is not always its face's position.
+    pub face_groups_indexed: Vec<i32>,
 }
 
 /// Batched mesh data for multiple shapes.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MeshBatch {
     /// Concatenated vertex positions.
     pub positions: Vec<f32>,
@@ -125,15 +132,34 @@ pub struct MeshBatch {
 
 /// Wireframe edge data.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct EdgeData {
     /// Edge points, xyz interleaved.
     pub points: Vec<f32>,
     /// Per-edge groups: `[point_start, point_count, edge_hash]` repeated.
     pub edge_groups: Vec<i32>,
+    /// Each edge group's edge by position, one per group: its index in
+    /// `get_sub_shapes(shape, "edge")`. Unlike the group's hash, no two edges
+    /// share one. An edge with nothing to draw, such as a degenerate one, has no
+    /// group, so a group's index is not always its edge's position.
+    pub edge_groups_indexed: Vec<i32>,
+}
+
+/// Which sub-shapes of one kind hold each sub-shape of a lower kind, all by
+/// position: sub-shape `i`'s holders are `values[offsets[i]..offsets[i + 1]]`,
+/// each once and ascending.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct IndexedAncestors {
+    /// Where each sub-shape's holders start in `values`, with one last entry for the end.
+    pub offsets: Vec<i32>,
+    /// Holder positions, in `get_sub_shapes` order of the holder's kind.
+    pub values: Vec<i32>,
 }
 
 /// NURBS/BSpline curve data.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct NurbsCurveData {
     /// Polynomial degree.
     pub degree: i32,
@@ -336,6 +362,11 @@ pub enum SurfaceData {
 /// an input's edges, that input contributes no edge entries and the operation
 /// still succeeds.
 ///
+/// To track every face, pass every input face's hash
+/// (`sub_shape_hashes(shape, "face", bound)`). An empty list tracks none. Where an
+/// input sub-shape the operation left untouched sits in the result is
+/// `sub_shapes_indexed(result, input, kind)`.
+///
 /// `modified`, `generated`, `edge_modified` and `edge_generated` are run-length
 /// encoded as `[input_hash, count, result_hash, ...]`, one group per input
 /// shape that has any. `deleted` and `edge_deleted` are flat input hashes.
@@ -385,6 +416,7 @@ impl EvolutionData {
 
 /// Hidden line removal projection result.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ProjectionData {
     /// Visible outline edges.
     pub visible_outline: ShapeHandle,
@@ -402,6 +434,7 @@ pub struct ProjectionData {
 
 /// XCAF document label information.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct LabelInfo {
     /// Label ID within the document.
     pub label_id: i32,

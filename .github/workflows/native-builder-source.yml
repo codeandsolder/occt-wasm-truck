@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   patch-provenance:
-    name: Reproduce reviewed OCCT source overlays
+    name: Verify reviewed OCCT source
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -39,7 +39,7 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - name: Apply native overlays to exactly the pinned OCCT gitlink
+      - name: Verify exactly the pinned OCCT gitlink
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +48,5 @@ jobs:
           test "$actual" = "$expected"
           (
             cd occt
-            git apply --check ../patches/occt/*.patch
-            git apply ../patches/occt/*.patch
             sha256sum --check ../patches/occt/source.sha256
           )

@@ -16,7 +16,7 @@
  */
 
 import * as Comlink from "comlink";
-import type { InitOptions, ShapeHandle, Mesh, BoundingBox, BoundingBoxOptions, Vec3, TessellateOptions, WireframeOptions, ShapeType, EdgeData, MeshBatchData, ProjectionData, NurbsCurveData, CurvatureData, UVBounds, ShapeOrientation, PointClassification, SurfaceData, SurfaceKind, CurveData, CurveKind, ShapeQueryResult } from "./types.js";
+import type { InitOptions, ShapeHandle, Mesh, BoundingBox, BoundingBoxOptions, Vec3, TessellateOptions, WireframeOptions, ShapeType, EdgeData, MeshBatchData, ProjectionData, NurbsCurveData, CurvatureData, UVBounds, ShapeOrientation, PointClassification, SurfaceData, SurfaceKind, CurveData, CurveKind, ShapeQueryResult, IndexedAncestors } from "./types.js";
 import type { BooleanOp, BooleanOpOptions, ChamferDistance, EvolutionData, FilletRadius, JoinType, NeutralPlane, StepExportOptions, TransitionMode } from "./types.js";
 
 /**
@@ -65,6 +65,7 @@ export interface OcctWorkerProxy {
     pipe(profile: ShapeHandle, spine: ShapeHandle): Promise<ShapeHandle>;
     loft(wires: ShapeHandle[], isSolid: boolean, ruled: boolean): Promise<ShapeHandle>;
     sweep(wire: ShapeHandle, spine: ShapeHandle, transitionMode?: TransitionMode): Promise<ShapeHandle>;
+    filletConcave(solid: ShapeHandle, edges: ShapeHandle[], radius: number): Promise<ShapeHandle>;
     draftPrism(shape: ShapeHandle, dx: number, dy: number, dz: number, angleDeg: number): Promise<ShapeHandle>;
 
     // Construction
@@ -100,6 +101,8 @@ export interface OcctWorkerProxy {
     getSubShapes(shape: ShapeHandle, type: "vertex" | "edge" | "wire" | "face" | "shell" | "solid"): Promise<ShapeHandle[]>;
     subShapeCount(shape: ShapeHandle, type: "vertex" | "edge" | "wire" | "face" | "shell" | "solid"): Promise<number>;
     subShapeHashes(shape: ShapeHandle, type: "vertex" | "edge" | "wire" | "face" | "shell" | "solid", hashUpperBound: number): Promise<number[]>;
+    subShapesIndexed(shape: ShapeHandle, part: ShapeHandle, type: "vertex" | "edge" | "wire" | "face" | "shell" | "solid"): Promise<number[]>;
+    ancestorsIndexed(shape: ShapeHandle, subType: "vertex" | "edge" | "wire" | "face" | "shell", ancestorType: "edge" | "wire" | "face" | "shell" | "solid"): Promise<IndexedAncestors>;
     distanceBetween(a: ShapeHandle, b: ShapeHandle): Promise<number>;
     isSame(a: ShapeHandle, b: ShapeHandle): Promise<boolean>;
     isNull(shape: ShapeHandle): Promise<boolean>;

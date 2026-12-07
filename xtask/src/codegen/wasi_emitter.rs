@@ -153,7 +153,7 @@ const fn result_transfer(rt: ReturnType) -> ResultTransfer {
         ReturnType::VectorDouble | ReturnType::BRepProperties | ReturnType::AdaptiveVolume => {
             SizedBuffer("g_vec_f64_buf")
         }
-        ReturnType::VectorInt => SizedBuffer("g_vec_i32_buf"),
+        ReturnType::VectorInt | ReturnType::Ancestors => SizedBuffer("g_vec_i32_buf"),
         ReturnType::BBoxData => AssignedBuffer("g_bbox_buf"),
         ReturnType::MeshData => AssignedBuffer("g_mesh_buf"),
         ReturnType::MeshBatchData => AssignedBuffer("g_mesh_batch_buf"),

@@ -7,6 +7,8 @@ const uint32_t* occt_get_mesh_indices() { return g_mesh_buf.indices.get(); }
 int32_t occt_get_mesh_indices_len() { return g_mesh_buf.indexCount; }
 const int32_t* occt_get_mesh_face_groups() { return g_mesh_buf.faceGroups.get(); }
 int32_t occt_get_mesh_face_groups_len() { return g_mesh_buf.faceGroupCount; }
+const int32_t* occt_get_mesh_face_groups_indexed() { return g_mesh_buf.faceGroupsIndexed.get(); }
+int32_t occt_get_mesh_face_groups_indexed_len() { return g_mesh_buf.faceGroupsIndexedCount; }
 
 // MeshBatch result
 const float* occt_get_mesh_batch_positions() { return g_mesh_batch_buf.positions.get(); }
@@ -23,6 +25,8 @@ const float* occt_get_edge_points() { return g_edge_buf.points.get(); }
 int32_t occt_get_edge_points_len() { return g_edge_buf.pointCount; }
 const int32_t* occt_get_edge_groups() { return g_edge_buf.edgeGroups.get(); }
 int32_t occt_get_edge_groups_len() { return g_edge_buf.edgeGroupCount; }
+const int32_t* occt_get_edge_groups_indexed() { return g_edge_buf.edgeGroupsIndexed.get(); }
+int32_t occt_get_edge_groups_indexed_len() { return g_edge_buf.edgeGroupsIndexedCount; }
 
 // NURBS result
 int32_t occt_get_nurbs_degree() { return g_nurbs_buf.degree; }

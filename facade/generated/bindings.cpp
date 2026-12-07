@@ -32,7 +32,9 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
         .property("normalCount", &MeshData::normalCount)
         .property("indexCount", &MeshData::indexCount)
         .function("getFaceGroupsPtr", &MeshData::getFaceGroupsPtr)
-        .property("faceGroupCount", &MeshData::faceGroupCount);
+        .function("getFaceGroupsIndexedPtr", &MeshData::getFaceGroupsIndexedPtr)
+        .property("faceGroupCount", &MeshData::faceGroupCount)
+        .property("faceGroupsIndexedCount", &MeshData::faceGroupsIndexedCount);
 
     // MeshBatchData
     class_<MeshBatchData>("MeshBatchData")
@@ -58,8 +60,10 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
     class_<EdgeData>("EdgeData")
         .function("getPointsPtr", &EdgeData::getPointsPtr)
         .function("getEdgeGroupsPtr", &EdgeData::getEdgeGroupsPtr)
+        .function("getEdgeGroupsIndexedPtr", &EdgeData::getEdgeGroupsIndexedPtr)
         .property("pointCount", &EdgeData::pointCount)
-        .property("edgeGroupCount", &EdgeData::edgeGroupCount);
+        .property("edgeGroupCount", &EdgeData::edgeGroupCount)
+        .property("edgeGroupsIndexedCount", &EdgeData::edgeGroupsIndexedCount);
 
     // ProjectionData
     value_object<ProjectionData>("ProjectionData")
@@ -201,6 +205,7 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
         .function("filletBatch", &OcctKernel::filletBatch)
         .function("offsetWire2D", &OcctKernel::offsetWire2D)
         .function("reverseSurfaceU", &OcctKernel::reverseSurfaceU)
+        .function("filletConcave", &OcctKernel::filletConcave)
         .function("draftPrism", &OcctKernel::draftPrism)
 
         // transforms
@@ -270,6 +275,8 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
         .function("shapeOrientation", &OcctKernel::shapeOrientation)
         .function("iterShapes", &OcctKernel::iterShapes)
         .function("edgeToFaceMap", &OcctKernel::edgeToFaceMap)
+        .function("subShapesIndexed", &OcctKernel::subShapesIndexed)
+        .function("ancestorsIndexed", &OcctKernel::ancestorsIndexed)
         .function("downcast", &OcctKernel::downcast)
         .function("adjacentFaces", &OcctKernel::adjacentFaces)
         .function("sharedEdges", &OcctKernel::sharedEdges)
@@ -425,12 +432,17 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
         .function("getShapeCount", &OcctKernel::getShapeCount)
         .function("makeNullShape", &OcctKernel::makeNullShape)
 
+        // testing
+        .function("topologyIndexCount", &OcctKernel::topologyIndexCount)
+
         // xcaf
         .function("xcafNewDocument", &OcctKernel::xcafNewDocument)
         .function("xcafClose", &OcctKernel::xcafClose)
         .function("xcafAddShape", &OcctKernel::xcafAddShape)
         .function("xcafAddAssembly", &OcctKernel::xcafAddAssembly)
         .function("xcafAddComponent", &OcctKernel::xcafAddComponent)
+        .function("xcafAddReference", &OcctKernel::xcafAddReference)
+        .function("xcafSetLengthUnit", &OcctKernel::xcafSetLengthUnit)
         .function("xcafSetColor", &OcctKernel::xcafSetColor)
         .function("xcafSetName", &OcctKernel::xcafSetName)
         .function("xcafGetLabelInfo", &OcctKernel::xcafGetLabelInfo)
@@ -446,6 +458,11 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
         .function("xcafImportSTEP", &OcctKernel::xcafImportSTEP)
         .function("xcafExportGLB", +[](OcctKernel& kernel, uint32_t docId, double linDeflection, double angDeflection) {
             const std::string bytes = kernel.xcafExportGLB(docId, linDeflection, angDeflection);
+            return val::global("Uint8Array").new_(typed_memory_view(
+                bytes.size(), reinterpret_cast<const uint8_t*>(bytes.data())));
+        })
+        .function("xcafExportGLBWithOptions", +[](OcctKernel& kernel, uint32_t docId, double linDeflection, double angDeflection, const std::string& unit, const std::string& nodeNameFormat, const std::string& meshNameFormat, bool forceUVExport) {
+            const std::string bytes = kernel.xcafExportGLBWithOptions(docId, linDeflection, angDeflection, unit, nodeNameFormat, meshNameFormat, forceUVExport);
             return val::global("Uint8Array").new_(typed_memory_view(
                 bytes.size(), reinterpret_cast<const uint8_t*>(bytes.data())));
         })

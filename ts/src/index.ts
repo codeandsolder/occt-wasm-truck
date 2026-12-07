@@ -24,6 +24,7 @@ export {
     SweepMode,
     TransitionMode,
     type AddChildOptions,
+    type AddReferenceOptions,
     type AddShapeOptions,
     type AlignAnchor,
     type BooleanOpOptions,
@@ -40,6 +41,8 @@ export {
     type FillSurfaceOptions,
     type FilletRadius,
     type GLTFExportOptions,
+    type GLTFNameFormat,
+    type IndexedAncestors,
     type InitOptions,
     type LabelInfo,
     type LabelOptions,
@@ -119,6 +122,7 @@ import type {
     FillSurfaceBoundary,
     FillSurfaceOptions,
     FilletRadius,
+    IndexedAncestors,
     InitOptions,
     Mesh,
     MeshBatchData,
@@ -632,7 +636,18 @@ export class OcctKernel {
 
     /**
      * Hollow a solid by removing the listed faces and offsetting remaining
-     * faces inward by `thickness`.
+     * faces inward by `thickness`. A negative `thickness` grows the walls
+     * outward. Throws if nothing is left of the solid, if the depth is too
+     * large for the solid (the walls are thinner than the depth, or a convex
+     * curve is tighter than it), if the result is the input as it was, or if
+     * the result is not a valid solid while the input is valid.
+     *
+     * OCCT cannot grow the walls outward around a concave edge. There the
+     * shell is the offset of the solid, less the solid, less all that lies past
+     * the plane of each open face. That needs open faces that are flat faces of
+     * the solid, a solid that does not reach past their planes, and no other
+     * face on those planes. {@link OcctKernel.shellWithHistory} has no such
+     * fallback and throws.
      *
      * @param tolerance - OCCT precision for the thick-solid reconstruction.
      *     Use `1e-6` for precise shells (matches brepjs default); `1e-3` is a
@@ -654,7 +669,11 @@ export class OcctKernel {
     }
 
     /**
-     * Offset all faces of a solid by `distance`.
+     * Offset all faces of a solid by `distance`. A compound around one shape,
+     * as a boolean result can be, offsets as that shape. Throws if the offset
+     * leaves no shape. An inward offset also throws if nothing is left of the
+     * solid or if the result is the input as it was. Any offset throws if the
+     * result is not a valid solid while the input is valid.
      *
      * @param tolerance - OCCT precision for the offset reconstruction. Use
      *     `1e-6` for precise offsets (matches brepjs default); `1e-3` is a
@@ -736,6 +755,35 @@ export class OcctKernel {
         return wrap("loftWithVertices", () => {
             return this.#withU32(wires, (vec) => handle(this.#raw.loftWithVertices(vec, isSolid, ruled, startVertex, endVertex)));
         });
+    }
+
+    /**
+     * Cut a round channel along each edge, where {@link fillet} would round it
+     * off: the solid less everything within `radius` of the edges, as a circle
+     * swept along them would cut it. On an edge where two faces meet at a right
+     * angle, that leaves a quarter-round scoop. The edges may be curved, as the
+     * rim of a cylinder or a hole is.
+     *
+     * Edges that meet in pairs are swept as one chain with mitered corners, so
+     * a pocket's rim comes out sharp at its inner corners. Where a chain ends
+     * against a flat face that its edge runs into at a slant, the scoop runs on
+     * to that face, within the face, and no further. At any other end it stops
+     * square, as it does at a wall that rises from the end of the edge or at a
+     * face within 3 degrees of the edge's direction.
+     *
+     * An edge of an inside corner is scooped on all three quarters of the
+     * round, as that is the part of it inside the solid.
+     *
+     * Throws if an edge is not between two faces of the solid, if an edge has
+     * a corner inside it (split it there first), or if nothing is left. It
+     * also throws where the scoop would cross itself: the radius is not less
+     * than the radius of a curved edge, two parts of a chain are closer than
+     * twice the radius, or an edge is too short for the corners at its ends.
+     */
+    filletConcave(solid: ShapeHandle, edges: ShapeHandle[], radius: number): ShapeHandle {
+        return wrap("filletConcave", () =>
+            this.#withU32(edges, (vec) => handle(this.#raw.filletConcave(solid, vec, radius))),
+        );
     }
 
     sweep(wire: ShapeHandle, spine: ShapeHandle, transitionMode: TransitionMode = TransitionMode.Transformed): ShapeHandle {
@@ -1280,7 +1328,11 @@ export class OcctKernel {
         });
     }
 
-    /** Apply a general (possibly non-affine) 3x4 row-major transformation matrix (12 doubles). */
+    /**
+     * Apply any 3x4 row-major matrix (12 doubles), non-uniform scale and shear
+     * included. Faces and edges come back as B-spline or Bezier geometry, flat
+     * faces and straight edges too.
+     */
     generalTransform(shape: ShapeHandle, matrix: number[]): ShapeHandle {
         return wrap("generalTransform", () => {
             return this.#withF64(matrix, (vec) => handle(this.#raw.generalTransform(shape, vec)));
@@ -1575,6 +1627,60 @@ export class OcctKernel {
         });
     }
 
+    /**
+     * Where each of `part`'s sub-shapes of one type sits in `shape`, by position:
+     * entry `i` is the index in `getSubShapes(shape, type)` of
+     * `getSubShapes(part, type)[i]` (the one that {@link isSame} finds), or -1
+     * where `shape` does not hold it. Unlike a hash, no two sub-shapes of a shape
+     * share a position.
+     *
+     * One call maps a whole part, such as one solid of a boolean's result, into
+     * the result, with no handle per sub-shape. A type includes `part` itself, so
+     * `subShapesIndexed(shape, solid, "solid")[0]` is where one solid sits. Pass an
+     * operation's input as `part` to find where the sub-shapes it left untouched
+     * sit in its result. `shape` caches its sub-shape lists until it is released.
+     */
+    subShapesIndexed(shape: ShapeHandle, part: ShapeHandle, type: "vertex" | "edge" | "wire" | "face" | "shell" | "solid"): number[] {
+        return wrap("subShapesIndexed", () =>
+            this.#drainVector(this.#raw.subShapesIndexed(shape, part, type), Int32Array),
+        );
+    }
+
+    /**
+     * Which of a shape's sub-shapes of `ancestorType` hold each of its sub-shapes
+     * of `subType`, all by position (index in {@link getSubShapes} order), as
+     * `TopExp::MapShapesAndAncestors` answers by shape. One call answers edge to
+     * faces, vertex to edges, vertex to faces, or any pair where `ancestorType` holds
+     * `subType`.
+     *
+     * Sub-shape `i`'s holders are `values` from `offsets[i]` up to
+     * `offsets[i + 1]`, each once and ascending: a seam edge names its face once,
+     * and a sub-shape that nothing of `ancestorType` holds, such as a free edge,
+     * has none. {@link edgeToFaceMap} answers edge to faces by hash, which two
+     * sub-shapes can share. `shape` keeps its index of sub-shapes, and the answer
+     * with it, until it is released.
+     *
+     * @throws When `ancestorType` is not a kind that holds `subType`.
+     */
+    ancestorsIndexed(
+        shape: ShapeHandle,
+        subType: "vertex" | "edge" | "wire" | "face" | "shell",
+        ancestorType: "edge" | "wire" | "face" | "shell" | "solid",
+    ): IndexedAncestors {
+        return wrap("ancestorsIndexed", () => {
+            const vec = this.#raw.ancestorsIndexed(shape, subType, ancestorType);
+            try {
+                const size = vec.size();
+                const ptr = vec.dataPtr();
+                const flat = new Int32Array((this.#module.HEAPU32.buffer as ArrayBuffer).slice(ptr, ptr + size * 4));
+                const count = flat[0]!;
+                return { offsets: flat.subarray(1, count + 2), values: flat.subarray(count + 2) };
+            } finally {
+                vec.delete();
+            }
+        });
+    }
+
     // =======================================================================
     // Tessellation
     // =======================================================================
@@ -1618,7 +1724,13 @@ export class OcctKernel {
                         raw.getEdgeGroupsPtr() + raw.edgeGroupCount * 4,
                     ),
                 );
-                return { points, edgeGroups, pointCount: raw.pointCount, edgeCount };
+                const edgeGroupsIndexed = new Int32Array(
+                    this.#module.HEAP32.buffer.slice(
+                        raw.getEdgeGroupsIndexedPtr(),
+                        raw.getEdgeGroupsIndexedPtr() + raw.edgeGroupsIndexedCount * 4,
+                    ),
+                );
+                return { points, edgeGroups, edgeGroupsIndexed, pointCount: raw.pointCount, edgeCount };
             } finally {
                 raw.delete();
             }
@@ -2354,7 +2466,11 @@ export class OcctKernel {
     // =======================================================================
 
     /**
-     * Thicken a face/shell into a solid (or grow a solid uniformly).
+     * Thicken a face/shell into a solid, or grow a solid uniformly (a negative
+     * thickness shrinks it). A compound around one shape thickens as that
+     * shape. Throws if the result holds no shape. On a solid, it throws under
+     * the same conditions as {@link OcctKernel.offset}, with a negative
+     * thickness as the inward offset.
      *
      * @param tolerance - OCCT precision for the offset reconstruction. Use
      *     `1e-6` for precise thickening (matches brepjs default); `1e-3` is a
@@ -2390,7 +2506,10 @@ export class OcctKernel {
         return wrap("filletVariable", () => handle(this.#raw.filletVariable(solid, edge, startRadius, endRadius)));
     }
 
-    /** Offset a 2D wire. */
+    /**
+     * Offset a 2D wire. An inward offset that is larger than the contour can
+     * hold gives an empty compound, with no wire in it.
+     */
     offsetWire2D(wire: ShapeHandle, offset: number, joinType: JoinType = JoinType.Arc): ShapeHandle {
         return wrap("offsetWire2D", () => handle(this.#raw.offsetWire2D(wire, offset, RAW_JOIN_CODE[joinType])));
     }
@@ -2728,7 +2847,10 @@ export class OcctKernel {
         });
     }
 
-    /** {@link OcctKernel.shell} with face history. `joinType` behaves as it does there. */
+    /**
+     * {@link OcctKernel.shell} with face history. `joinType` behaves as it does there.
+     * An outward shell that OCCT cannot build throws, because the fallback has no history.
+     */
     shellWithHistory(solid: ShapeHandle, faces: ShapeHandle[], thickness: number, tolerance: number, inputFaceHashes: number[], hashUpperBound: number,
                      joinType: JoinType.Arc | JoinType.Intersection = JoinType.Arc): EvolutionData {
         return wrap("shellWithHistory", () =>
@@ -3195,6 +3317,12 @@ export class OcctKernel {
                     this.#module.HEAP32.buffer.slice(
                         raw.getFaceGroupsPtr(),
                         raw.getFaceGroupsPtr() + raw.faceGroupCount * 4,
+                    ),
+                );
+                mesh.faceGroupsIndexed = new Int32Array(
+                    this.#module.HEAP32.buffer.slice(
+                        raw.getFaceGroupsIndexedPtr(),
+                        raw.getFaceGroupsIndexedPtr() + raw.faceGroupsIndexedCount * 4,
                     ),
                 );
                 mesh.faceCount = raw.faceGroupCount / 3;

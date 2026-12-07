@@ -486,7 +486,7 @@ EvolutionData evo;
 evo.resultId = store(result);
 if (hashUpperBound > 0) {
     std::unordered_set<int> tracked(inputFaceHashes.begin(), inputFaceHashes.end());
-    SubShapePositions positions(result);
+    TopologyIndex positions(result);
     for (const TopoDS_Shape& s : args) appendEvolution(evo, *op, s, positions, tracked, hashUpperBound);
     for (const TopoDS_Shape& s : tools) appendEvolution(evo, *op, s, positions, tracked, hashUpperBound);
 }
@@ -673,7 +673,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"chamferDistAngle: operation failed\");
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferDistAngle\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferDistAngle\", true));",
         includes: &["BRepFilletAPI_MakeChamfer.hxx", "TopExp_Explorer.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -722,7 +722,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"chamferAsymmetric: operation failed\");
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferAsymmetric\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferAsymmetric\", true));",
         includes: &["BRepFilletAPI_MakeChamfer.hxx", "TopExp_Explorer.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -762,7 +762,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(filletFailure(maker, edgeIds, edges, \"filletRadii\"));
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"filletRadii\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"filletRadii\", true));",
         includes: &["BRepFilletAPI_MakeFillet.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -800,7 +800,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(chamferEdgesFailure(solid, edgeIds, specs, \"chamferDistances\"));
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferDistances\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferDistances\", true));",
         includes: &["BRepFilletAPI_MakeChamfer.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -840,7 +840,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(chamferEdgesFailure(solid, edgeIds, specs, \"chamferDistAngles\"));
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferDistAngles\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferDistAngles\", true));",
         includes: &["BRepFilletAPI_MakeChamfer.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -866,13 +866,8 @@ NCollection_List<TopoDS_Shape> facesToRemove;
 for (uint32_t fid : faceIds) {
     facesToRemove.Append(get(fid));
 }
-BRepOffsetAPI_MakeThickSolid maker;
-maker.MakeThickSolidByJoin(get(solidId), facesToRemove, -thickness, tolerance);
-maker.Build();
-if (!maker.IsDone()) {
-    throw std::runtime_error(\"shell: operation failed\");
-}
-return store(maker.Shape());",
+return store(normalizeSolidOrientation(thickSolid(soleMember(get(solidId)), facesToRemove, thickness,
+                                                  tolerance, GeomAbs_Arc, \"shell\")));",
         includes: &["BRepOffsetAPI_MakeThickSolid.hxx", "NCollection_List.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -889,12 +884,12 @@ return store(maker.Shape());",
         ctor_args: "",
         setup_code: "\
 BRepOffsetAPI_MakeOffsetShape maker;
-maker.PerformByJoin(get(solidId), distance, tolerance);
+maker.PerformByJoin(soleMember(get(solidId)), distance, tolerance);
 maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"offset: operation failed\");
 }
-return store(maker.Shape());",
+return store(requireInwardResult(requireShape(maker.Shape(), \"offset\"), soleMember(get(solidId)), -distance, \"offset\"));",
         includes: &["BRepOffsetAPI_MakeOffsetShape.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -922,14 +917,8 @@ NCollection_List<TopoDS_Shape> facesToRemove;
 for (uint32_t fid : faceIds) {
     facesToRemove.Append(get(fid));
 }
-BRepOffsetAPI_MakeThickSolid maker;
-maker.MakeThickSolidByJoin(get(solidId), facesToRemove, -thickness, tolerance,
-                           BRepOffset_Skin, Standard_False, Standard_False, jt);
-maker.Build();
-if (!maker.IsDone()) {
-    throw std::runtime_error(\"shellWithJoin: operation failed\");
-}
-return store(maker.Shape());",
+return store(normalizeSolidOrientation(thickSolid(soleMember(get(solidId)), facesToRemove, thickness,
+                                                  tolerance, jt, \"shellWithJoin\")));",
         includes: &[
             "BRepOffsetAPI_MakeThickSolid.hxx", "NCollection_List.hxx", "GeomAbs_JoinType.hxx",
             "BRepOffset_Mode.hxx",
@@ -951,13 +940,13 @@ return store(maker.Shape());",
         setup_code: "\
 const GeomAbs_JoinType jt = solidJoinType(joinType, \"offsetWithJoin\");
 BRepOffsetAPI_MakeOffsetShape maker;
-maker.PerformByJoin(get(solidId), distance, tolerance, BRepOffset_Skin, Standard_False,
+maker.PerformByJoin(soleMember(get(solidId)), distance, tolerance, BRepOffset_Skin, Standard_False,
                     Standard_False, jt);
 maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"offsetWithJoin: operation failed\");
 }
-return store(maker.Shape());",
+return store(requireInwardResult(requireShape(maker.Shape(), \"offsetWithJoin\"), soleMember(get(solidId)), -distance, \"offsetWithJoin\"));",
         includes: &[
             "BRepOffsetAPI_MakeOffsetShape.hxx", "GeomAbs_JoinType.hxx", "BRepOffset_Mode.hxx",
         ],
@@ -1066,7 +1055,7 @@ return store(maker.Shape());",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
-const auto& shape = get(shapeId);
+const TopoDS_Shape shape = soleMember(get(shapeId));
 if (shape.ShapeType() == TopAbs_FACE || shape.ShapeType() == TopAbs_SHELL) {
     BRepOffset_MakeOffset offsetMaker;
     offsetMaker.Initialize(shape, thickness, tolerance, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
@@ -1074,7 +1063,7 @@ if (shape.ShapeType() == TopAbs_FACE || shape.ShapeType() == TopAbs_SHELL) {
     if (!offsetMaker.IsDone()) {
         throw std::runtime_error(\"thicken: offset operation failed\");
     }
-    return store(offsetMaker.Shape());
+    return store(requireShape(offsetMaker.Shape(), \"thicken\"));
 }
 NCollection_List<TopoDS_Shape> emptyList;
 BRepOffsetAPI_MakeThickSolid maker;
@@ -1083,7 +1072,9 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"thicken: operation failed\");
 }
-return store(maker.Shape());",
+// Built outward from a solid, the result is inside out.
+return store(normalizeSolidOrientation(
+    requireInwardResult(requireShape(maker.Shape(), \"thicken\"), shape, -thickness, \"thicken\")));",
         includes: &[
             "BRepOffset_MakeOffset.hxx", "BRepOffset_Mode.hxx",
             "BRepOffsetAPI_MakeThickSolid.hxx", "NCollection_List.hxx",
@@ -1159,7 +1150,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"filletVariable: operation failed\");
 }
-return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"filletVariable\", true));",
+return store(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"filletVariable\", true));",
         includes: &["BRepFilletAPI_MakeFillet.hxx", "TopoDS.hxx"],
         category: "modeling",
         return_type: ReturnType::ShapeId,
@@ -1193,7 +1184,7 @@ for (size_t i = 0; i < solidIds.size(); i++) {
     }
     maker.Build();
     if (!maker.IsDone()) throw std::runtime_error(\"filletBatch: fillet failed on solid \" + std::to_string(i));
-    results.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"filletBatch\", true));
+    results.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidIds[i]), \"filletBatch\", true));
     edgeOffset += static_cast<size_t>(edgeCounts[i]);
 }
 return results.take();",
@@ -1482,7 +1473,9 @@ BRepBuilderAPI_GTransform maker(copier.Shape(), gt, true);
 if (!maker.IsDone()) {
     throw std::runtime_error(\"generalTransform: transform failed\");
 }
-return store(maker.Shape());",
+const TopoDS_Shape result = maker.Shape();
+unwrapEdgeCurves(result);
+return store(result);",
         includes: &["gp_GTrsf.hxx", "BRepBuilderAPI_Copy.hxx", "BRepBuilderAPI_GTransform.hxx"],
         category: "transforms",
         return_type: ReturnType::ShapeId,
@@ -2280,6 +2273,12 @@ if (!params.empty() && params.size() != 10) {
     throw std::runtime_error(\"fillSurface: params must be empty or hold 10 values\");
 }
 const bool given = !params.empty();
+// Casting NaN or a value outside int is undefined, and raw callers can pass anything.
+for (const size_t count : {0, 1, 2, 8, 9}) {
+    if (given && !(params[count] >= -2147483648.0 && params[count] <= 2147483647.0)) {
+        throw std::runtime_error(\"fillSurface: degree, point, iteration and segment counts must be finite integers\");
+    }
+}
 const int degree = given ? static_cast<int>(params[0]) : 3;
 const int nbPtsOnCur = given ? static_cast<int>(params[1]) : 15;
 const int nbIter = given ? static_cast<int>(params[2]) : 2;
@@ -2293,9 +2292,18 @@ const int maxSegments = given ? static_cast<int>(params[9]) : 9;
 if (degree < 1 || nbPtsOnCur < 1 || nbIter < 1 || maxDeg < 1 || maxSegments < 1) {
     throw std::runtime_error(\"fillSurface: degree, point, iteration and segment counts must be positive\");
 }
+// OCCT's approximation fails with an error from about 36 on, and from somewhere past ten
+// million it overruns a buffer instead and corrupts memory.
+if (maxDeg > 1000) {
+    throw std::runtime_error(\"fillSurface: maxDegree must be at most 1000\");
+}
 BRepOffsetAPI_MakeFilling filler(degree, nbPtsOnCur, nbIter, anisotropy,
                                  tol2d, tol3d, tolAng, tolCurv, maxDeg, maxSegments);
 if (initFaceId != 0) {
+    // TopoDS::Face lets a null shape or another type through in a Release build.
+    if (get(initFaceId).IsNull() || get(initFaceId).ShapeType() != TopAbs_FACE) {
+        throw std::runtime_error(\"fillSurface: initSurface must be a face\");
+    }
     filler.LoadInitSurface(TopoDS::Face(get(initFaceId)));
 }
 for (uint32_t id : freeEdgeIds) {
@@ -2810,9 +2818,8 @@ default: return \"shape\";
         occt_class: "",
         ctor_args: "",
         setup_code: "\
-TopAbs_ShapeEnum toExplore = parseShapeType(shapeType);
-NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> map;
-TopExp::MapShapes(get(id), toExplore, map);
+TopologyIndex scratch(get(id));
+const TopologyIndex::Map& map = topologyFor(id, scratch).of(parseShapeType(shapeType));
 BatchScope result(*this, static_cast<size_t>(map.Extent()));
 for (int i = 1; i <= map.Extent(); i++) {
     result.add(map.FindKey(i));
@@ -2832,9 +2839,8 @@ return result.take();",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
-NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> map;
-TopExp::MapShapes(get(id), parseShapeType(shapeType), map);
-return map.Extent();",
+TopologyIndex scratch(get(id));
+return topologyFor(id, scratch).count(parseShapeType(shapeType));",
         includes: &[
             "TopAbs_ShapeEnum.hxx", "TopExp.hxx",
             "NCollection_IndexedMap.hxx", "TopTools_ShapeMapHasher.hxx",
@@ -2893,19 +2899,8 @@ return count;",
         // Deduplicated sub-shape hashes with no per-sub-shape arena handle,
         // mirroring edgeToFaceMap's handle-free hash reporting (see issue #206).
         setup_code: "\
-auto parseType = [](const std::string& t) -> TopAbs_ShapeEnum {
-    if (t == \"vertex\") return TopAbs_VERTEX;
-    if (t == \"edge\") return TopAbs_EDGE;
-    if (t == \"wire\") return TopAbs_WIRE;
-    if (t == \"face\") return TopAbs_FACE;
-    if (t == \"shell\") return TopAbs_SHELL;
-    if (t == \"solid\") return TopAbs_SOLID;
-    if (t == \"compsolid\") return TopAbs_COMPSOLID;
-    if (t == \"compound\") return TopAbs_COMPOUND;
-    throw std::runtime_error(\"Unknown shape type: \" + t);
-};
-NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> map;
-TopExp::MapShapes(get(id), parseType(shapeType), map);
+TopologyIndex scratch(get(id));
+const TopologyIndex::Map& map = topologyFor(id, scratch).of(parseShapeType(shapeType));
 std::vector<int> result;
 result.reserve(map.Extent());
 for (int i = 1; i <= map.Extent(); i++) {
@@ -3055,6 +3050,62 @@ return result;",
         return_type: ReturnType::VectorInt,
     },
     MethodSpec {
+        name: "subShapesIndexed",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::ShapeId("shapeId"),
+            FacadeParam::ShapeId("partId"),
+            FacadeParam::String("shapeType"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        // `shape` keeps its index for later queries. `part` is read once, so it keeps none.
+        setup_code: "\
+const TopAbs_ShapeEnum kind = parseShapeType(shapeType);
+TopologyIndex scratch(get(partId));
+TopologyIndex& whole = keptTopology(shapeId);
+const TopologyIndex::Map& subs = topologyFor(partId, scratch).of(kind);
+std::vector<int> result;
+result.reserve(static_cast<size_t>(subs.Extent()));
+for (int i = 1; i <= subs.Extent(); i++) {
+    result.push_back(whole.positionOf(subs.FindKey(i)));
+}
+return result;",
+        includes: &["TopAbs_ShapeEnum.hxx"],
+        category: "topology",
+        return_type: ReturnType::VectorInt,
+    },
+    MethodSpec {
+        name: "ancestorsIndexed",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::ShapeId("id"),
+            FacadeParam::String("subType"),
+            FacadeParam::String("ancestorType"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        // Packed as [n, n + 1 offsets, values]. The TS wrapper and the crate split it.
+        setup_code: "\
+const TopAbs_ShapeEnum sub = parseShapeType(subType);
+const TopAbs_ShapeEnum ancestor = parseShapeType(ancestorType);
+// TopAbs orders kinds from the compound down to the vertex. Checked before
+// keptTopology, so a refused query keeps no index.
+if (ancestor >= sub) {
+    throw std::runtime_error(\"an ancestor's kind must hold the sub-shape's kind\");
+}
+const TopologyIndex::Ancestors& found = keptTopology(id).ancestors(sub, ancestor);
+std::vector<int> result;
+result.reserve(1 + found.offsets.size() + found.values.size());
+result.push_back(static_cast<int>(found.offsets.size()) - 1);
+result.insert(result.end(), found.offsets.begin(), found.offsets.end());
+result.insert(result.end(), found.values.begin(), found.values.end());
+return result;",
+        includes: &["TopAbs_ShapeEnum.hxx"],
+        category: "topology",
+        return_type: ReturnType::Ancestors,
+    },
+    MethodSpec {
         name: "downcast",
         kind: MethodKind::CustomBody,
         params: &[FacadeParam::ShapeId("id"), FacadeParam::String("targetType")],
@@ -3062,18 +3113,7 @@ return result;",
         ctor_args: "",
         setup_code: "\
 const auto& shape = get(id);
-auto parseType = [](const std::string& t) -> TopAbs_ShapeEnum {
-    if (t == \"vertex\") return TopAbs_VERTEX;
-    if (t == \"edge\") return TopAbs_EDGE;
-    if (t == \"wire\") return TopAbs_WIRE;
-    if (t == \"face\") return TopAbs_FACE;
-    if (t == \"shell\") return TopAbs_SHELL;
-    if (t == \"solid\") return TopAbs_SOLID;
-    if (t == \"compsolid\") return TopAbs_COMPSOLID;
-    if (t == \"compound\") return TopAbs_COMPOUND;
-    throw std::runtime_error(\"Unknown shape type: \" + t);
-};
-TopAbs_ShapeEnum target = parseType(targetType);
+TopAbs_ShapeEnum target = parseShapeType(targetType);
 if (shape.ShapeType() != target) {
     throw std::runtime_error(\"downcast: shape type mismatch\");
 }
@@ -4489,6 +4529,8 @@ return result;",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
+requireSweepWire(get(spineId), \"pipe\", \"spine\");
+requireSweepProfile(get(profileId), \"pipe\");
 BRepOffsetAPI_MakePipe maker(TopoDS::Wire(get(spineId)), get(profileId));
 maker.Build();
 if (!maker.IsDone()) {
@@ -4552,7 +4594,7 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"loft: operation failed\");
 }
-return store(maker.Shape());",
+return store(straightenEdges(maker.Shape()));",
         includes: &["BRepOffsetAPI_ThruSections.hxx", "TopoDS.hxx"],
         category: "sweep",
         return_type: ReturnType::ShapeId,
@@ -4584,9 +4626,30 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"loftWithVertices: operation failed\");
 }
-return store(maker.Shape());",
+return store(straightenEdges(maker.Shape()));",
         includes: &["BRepOffsetAPI_ThruSections.hxx", "TopoDS.hxx"],
         category: "sweep",
+        return_type: ReturnType::ShapeId,
+    },
+    // A scoop where `fillet` would round: a circle of `radius` swept along each edge, cut out.
+    MethodSpec {
+        name: "filletConcave",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::ShapeId("solidId"),
+            FacadeParam::VectorShapeIds("edgeIds"),
+            FacadeParam::Double("radius"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+std::vector<TopoDS_Shape> edges;
+for (uint32_t id : edgeIds) edges.push_back(get(id));
+const TopoDS_Shape& input = get(solidId);
+return store(validateFilletResult(
+    unwrapSingletonSolid(coveEdges(input, edges, radius)), input, \"filletConcave\", false));",
+        includes: &[],
+        category: "modeling",
         return_type: ReturnType::ShapeId,
     },
     MethodSpec {
@@ -4600,6 +4663,8 @@ return store(maker.Shape());",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
+requireSweepWire(get(spineId), \"sweep\", \"spine\");
+requireSweepProfile(get(wireId), \"sweep\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(get(spineId)));
 maker.SetTransitionMode(static_cast<BRepBuilderAPI_TransitionMode>(transitionMode));
 maker.Add(get(wireId));
@@ -4629,6 +4694,8 @@ return store(maker.Shape());",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
+requireSweepWire(get(spineId), \"sweepPipeShell\", \"spine\");
+requireSweepProfile(get(profileId), \"sweepPipeShell\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(get(spineId)));
 if (freenet) {
     maker.SetMode(true);
@@ -4678,6 +4745,10 @@ return store(maker.Shape());",
         // place; those defaults are absolute (1e-4 / 1e-4 / 1e-2 rad), so
         // large models need them scaled up explicitly.
         setup_code: "\
+requireSweepWire(get(spineId), \"sweepOriented\", \"spine\");
+requireSweepProfile(get(profileId), \"sweepOriented\");
+if (mode == 3)
+    requireSweepWire(get(auxSpineId), \"sweepOriented\", \"auxiliary spine\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(get(spineId)));
 switch (mode) {
     case 0:
@@ -4786,6 +4857,10 @@ return store(maker.Shape());",
         // defaults are absolute (1e-4 / 1e-4 / 1e-2 rad), so large models need
         // them scaled up explicitly.
         setup_code: "\
+requireSweepWire(get(spineId), \"sweepAdvanced\", \"spine\");
+requireSweepProfile(get(profileId), \"sweepAdvanced\");
+if (mode == 3)
+    requireSweepWire(get(auxSpineId), \"sweepAdvanced\", \"auxiliary spine\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(get(spineId)));
 switch (mode) {
     case 0:
@@ -4926,6 +5001,10 @@ if (supportId != 0) {
 } else if (mode == 3) {
     setup.auxSpine = &get(auxSpineId);
 }
+requireSweepWire(get(spineId), \"sweepFull\", \"spine\");
+requireSweepProfile(get(profileId), \"sweepFull\");
+if (setup.auxSpine != nullptr)
+    requireSweepWire(*setup.auxSpine, \"sweepFull\", \"auxiliary spine\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(get(spineId)));
 buildSweep(maker, get(profileId), setup, \"sweepFull\");
 maker.MakeSolid();
@@ -5541,6 +5620,8 @@ return evo;",
         setup_code: "\
 const auto& profile = get(profileId);
 const auto& spine = get(spineId);
+requireSweepWire(get(spineId), \"pipeWithHistory\", \"spine\");
+requireSweepProfile(get(profileId), \"pipeWithHistory\");
 BRepOffsetAPI_MakePipe maker(TopoDS::Wire(spine), profile);
 maker.Build();
 if (!maker.IsDone()) {
@@ -5623,6 +5704,10 @@ if (supportId != 0) {
 }
 const auto& profile = get(profileId);
 const auto& spine = get(spineId);
+requireSweepWire(get(spineId), \"sweepWithHistory\", \"spine\");
+requireSweepProfile(get(profileId), \"sweepWithHistory\");
+if (setup.auxSpine != nullptr)
+    requireSweepWire(*setup.auxSpine, \"sweepWithHistory\", \"auxiliary spine\");
 BRepOffsetAPI_MakePipeShell maker(TopoDS::Wire(spine));
 buildSweep(maker, profile, setup, \"sweepWithHistory\");
 maker.MakeSolid();
@@ -5694,17 +5779,18 @@ if (!maker.IsDone()) {
     throw std::runtime_error(\"loftWithHistory: operation failed\");
 }
 BatchScope batch(*this, 1);
-const TopoDS_Shape result = maker.Shape();
+StraightenedLoft straight(maker);
+const TopoDS_Shape result = straight.Shape();
 EvolutionData evo;
 evo.resultId = batch.add(result);
 std::unordered_set<int> tracked(inputFaceHashes.begin(), inputFaceHashes.end());
-SubShapePositions positions(result);
+TopologyIndex positions(result);
 // A closed loft's first wire is reported once.
 std::unordered_set<uint32_t> seen;
 for (uint32_t wid : wireIds) {
-    if (seen.insert(wid).second) appendEvolution(evo, maker, get(wid), positions, tracked, hashUpperBound);
+    if (seen.insert(wid).second) appendEvolution(evo, straight, get(wid), positions, tracked, hashUpperBound);
 }
-appendSweepCaps(evo, maker, result, hashUpperBound);
+appendSweepCaps(evo, straight, result, hashUpperBound);
 batch.take();
 return evo;",
         includes: &["BRepOffsetAPI_ThruSections.hxx", "TopoDS.hxx", "TopExp_Explorer.hxx", "TopTools_ShapeMapHasher.hxx"],
@@ -5861,7 +5947,7 @@ if (!maker.IsDone()) {
     throw std::runtime_error(filletFailure(maker, edgeIds, edges, \"filletWithHistory\"));
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"filletWithHistory\", false));
+uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"filletWithHistory\", false));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -5985,7 +6071,7 @@ if (!maker.IsDone()) {
     throw std::runtime_error(chamferFailure(solid, distance, edgeIds, edges, \"chamferWithHistory\"));
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferWithHistory\", false));
+uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferWithHistory\", false));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6026,7 +6112,7 @@ if (!maker.IsDone()) {
     throw std::runtime_error(filletFailure(maker, edgeIds, edges, \"filletRadiiWithHistory\"));
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"filletRadiiWithHistory\", false));
+uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"filletRadiiWithHistory\", false));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6064,7 +6150,7 @@ if (!maker.IsDone()) {
         chamferEdgesFailure(solid, edgeIds, specs, \"chamferDistancesWithHistory\"));
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferDistancesWithHistory\", false));
+uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferDistancesWithHistory\", false));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6106,7 +6192,7 @@ if (!maker.IsDone()) {
         chamferEdgesFailure(solid, edgeIds, specs, \"chamferDistAnglesWithHistory\"));
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), \"chamferDistAnglesWithHistory\", false));
+uint32_t resultId = result.add(validateFilletResult(unwrapSingletonSolid(maker.Shape()), get(solidId), \"chamferDistAnglesWithHistory\", false));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6206,13 +6292,12 @@ for (uint32_t fid : faceIds) {
     facesToRemove.Append(get(fid));
 }
 BRepOffsetAPI_MakeThickSolid maker;
-maker.MakeThickSolidByJoin(solid, facesToRemove, -thickness, tolerance);
-maker.Build();
-if (!maker.IsDone()) {
-    throw std::runtime_error(\"shellWithHistory: operation failed\");
-}
+buildThickSolid(maker, soleMember(solid), facesToRemove, thickness, tolerance, GeomAbs_Arc,
+                \"shellWithHistory\");
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(maker.Shape());
+uint32_t resultId =
+    result.add(normalizeSolidOrientation(requireInwardResult(
+        requireShape(maker.Shape(), \"shellWithHistory\"), soleMember(solid), thickness, \"shellWithHistory\")));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6231,15 +6316,19 @@ return evo;",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
-const auto& solid = get(solidId);
+const TopoDS_Shape solid = soleMember(get(solidId));
 BRepOffsetAPI_MakeOffsetShape maker;
 maker.PerformByJoin(solid, distance, tolerance);
 maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"offsetWithHistory: operation failed\");
 }
-uint32_t resultId = store(maker.Shape());
-return buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);",
+BatchScope result(*this, 1);
+uint32_t resultId = result.add(requireInwardResult(requireShape(maker.Shape(), \"offsetWithHistory\"), solid, -distance, \"offsetWithHistory\"));
+EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {get(solidId)}, inputFaceHashes,
+                                   hashUpperBound);
+result.take();
+return evo;",
         includes: &["BRepOffsetAPI_MakeOffsetShape.hxx", "TopExp_Explorer.hxx", "TopTools_ShapeMapHasher.hxx"],
         category: "evolution",
         return_type: ReturnType::EvolutionData,
@@ -6265,14 +6354,12 @@ for (uint32_t fid : faceIds) {
     facesToRemove.Append(get(fid));
 }
 BRepOffsetAPI_MakeThickSolid maker;
-maker.MakeThickSolidByJoin(solid, facesToRemove, -thickness, tolerance, BRepOffset_Skin,
-                           Standard_False, Standard_False, jt);
-maker.Build();
-if (!maker.IsDone()) {
-    throw std::runtime_error(\"shellWithHistoryAndJoin: operation failed\");
-}
+buildThickSolid(maker, soleMember(solid), facesToRemove, thickness, tolerance, jt,
+                \"shellWithHistoryAndJoin\");
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(maker.Shape());
+uint32_t resultId =
+    result.add(normalizeSolidOrientation(requireInwardResult(
+        requireShape(maker.Shape(), \"shellWithHistoryAndJoin\"), soleMember(solid), thickness, \"shellWithHistoryAndJoin\")));
 EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
 result.take();
 return evo;",
@@ -6296,7 +6383,7 @@ return evo;",
         ctor_args: "",
         setup_code: "\
 const GeomAbs_JoinType jt = solidJoinType(joinType, \"offsetWithHistoryAndJoin\");
-const auto& solid = get(solidId);
+const TopoDS_Shape solid = soleMember(get(solidId));
 BRepOffsetAPI_MakeOffsetShape maker;
 maker.PerformByJoin(solid, distance, tolerance, BRepOffset_Skin, Standard_False,
                     Standard_False, jt);
@@ -6305,8 +6392,9 @@ if (!maker.IsDone()) {
     throw std::runtime_error(\"offsetWithHistoryAndJoin: operation failed\");
 }
 BatchScope result(*this, 1);
-uint32_t resultId = result.add(maker.Shape());
-EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {solid}, inputFaceHashes, hashUpperBound);
+uint32_t resultId = result.add(requireInwardResult(requireShape(maker.Shape(), \"offsetWithHistoryAndJoin\"), solid, -distance, \"offsetWithHistoryAndJoin\"));
+EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {get(solidId)}, inputFaceHashes,
+                                   hashUpperBound);
 result.take();
 return evo;",
         includes: &[
@@ -6327,7 +6415,7 @@ return evo;",
         occt_class: "",
         ctor_args: "",
         setup_code: "\
-const auto& shape = get(shapeId);
+const TopoDS_Shape shape = soleMember(get(shapeId));
 
 // For faces/shells: use BRepOffset_MakeOffset (MakeThickSolid only works for solid
 // hollowing)
@@ -6339,7 +6427,7 @@ if (shape.ShapeType() == TopAbs_FACE || shape.ShapeType() == TopAbs_SHELL) {
     if (!offsetMaker.IsDone()) {
         throw std::runtime_error(\"thickenWithHistory: offset operation failed\");
     }
-    uint32_t resultId = store(offsetMaker.Shape());
+    uint32_t resultId = store(requireShape(offsetMaker.Shape(), \"thickenWithHistory\"));
     // No evolution tracking for BRepOffset_MakeOffset (different API)
     EvolutionData result{};
     result.resultId = resultId;
@@ -6353,8 +6441,13 @@ maker.Build();
 if (!maker.IsDone()) {
     throw std::runtime_error(\"thickenWithHistory: operation failed\");
 }
-uint32_t resultId = store(maker.Shape());
-return buildEvolution(maker, resultId, get(resultId), {shape}, inputFaceHashes, hashUpperBound);",
+BatchScope result(*this, 1);
+uint32_t resultId = result.add(normalizeSolidOrientation(requireInwardResult(
+    requireShape(maker.Shape(), \"thickenWithHistory\"), shape, -thickness, \"thickenWithHistory\")));
+EvolutionData evo = buildEvolution(maker, resultId, get(resultId), {get(shapeId)},
+                                   inputFaceHashes, hashUpperBound);
+result.take();
+return evo;",
         includes: &[
             "BRepOffset_MakeOffset.hxx", "BRepOffset_Mode.hxx",
             "BRepOffsetAPI_MakeThickSolid.hxx", "NCollection_List.hxx",
@@ -6374,7 +6467,7 @@ return buildEvolution(maker, resultId, get(resultId), {shape}, inputFaceHashes, 
         ],
         occt_class: "",
         ctor_args: "",
-        setup_code: "return buildMeshData(get(id), linearDeflection, angularDeflection, false);",
+        setup_code: "return buildMeshData(id, linearDeflection, angularDeflection, false);",
         includes: &[],
         category: "tessellate",
         return_type: ReturnType::MeshData,
@@ -6407,7 +6500,7 @@ return tessellateTriangleCoordinates(get(id), linearDeflection, angularDeflectio
         ctor_args: "",
         // Scale-independent meshing: linearDeflection is interpreted relative to
         // each edge's length (OCCT isRelative).
-        setup_code: "return buildMeshData(get(id), linearDeflection, angularDeflection, true);",
+        setup_code: "return buildMeshData(id, linearDeflection, angularDeflection, true);",
         includes: &[],
         category: "tessellate",
         return_type: ReturnType::MeshData,
@@ -6608,6 +6701,7 @@ const bool fromTriangulation = source == 1;
 struct EdgeSample {
     std::vector<gp_Pnt> pts;
     int hash;
+    int position;
 };
 std::vector<EdgeSample> edgeSamples;
 int totalPoints = 0;
@@ -6623,9 +6717,10 @@ auto appendNodes = [](std::vector<gp_Pnt>& pts, const TopLoc_Location& loc, int 
     }
 };
 
-// Use IndexedMap to avoid duplicate edges (shared between faces)
-NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edgeMap;
-TopExp::MapShapes(shape, TopAbs_EDGE, edgeMap);
+// Walk the index map itself, so `ei - 1` is the position of an edge, skipped
+// edges included.
+TopologyIndex scratch(shape);
+const TopologyIndex::Map& edgeMap = topologyFor(id, scratch).of(TopAbs_EDGE);
 for (int ei = 1; ei <= edgeMap.Extent(); ei++) {
     const TopoDS_Edge& edge = TopoDS::Edge(edgeMap.FindKey(ei));
     if (BRep_Tool::Degenerated(edge)) {
@@ -6670,6 +6765,7 @@ for (int ei = 1; ei <= edgeMap.Extent(); ei++) {
         continue;
     }
     es.hash = static_cast<int>(TopTools_ShapeMapHasher{}(edge) % 2147483647);
+    es.position = ei - 1;
     totalPoints = addMeshElements<3>(totalPoints, es.pts.size());
     edgeSamples.push_back(std::move(es));
 }
@@ -6680,6 +6776,8 @@ result.points = allocateMeshBuffer<float>(result.pointCount);
 result.edgeGroupCount = meshScalarCount<3>(edgeSamples.size());
 result.edgeGroups =
     allocateMeshBuffer<int32_t>(result.edgeGroupCount);
+result.edgeGroupsIndexedCount = meshScalarCount<1>(edgeSamples.size());
+result.edgeGroupsIndexed = allocateMeshBuffer<int32_t>(result.edgeGroupsIndexedCount);
 int offset = 0;
 int edgeIdx = 0;
 for (const auto& es : edgeSamples) {
@@ -6693,6 +6791,7 @@ for (const auto& es : edgeSamples) {
     result.edgeGroups[edgeIdx * 3] = edgeStart;
     result.edgeGroups[edgeIdx * 3 + 1] = offset - edgeStart;
     result.edgeGroups[edgeIdx * 3 + 2] = es.hash;
+    result.edgeGroupsIndexed[edgeIdx] = es.position;
     edgeIdx++;
 }
 
@@ -6834,6 +6933,24 @@ for (auto it = arena_.begin(); it != arena_.end();) {
         return_type: ReturnType::Uint32,
     },
     MethodSpec {
+        name: "topologyIndexCount",
+        kind: MethodKind::CustomBody,
+        params: &[],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+uint32_t count = 0;
+for (const auto& entry : arena_) {
+    if (entry.second.topology) {
+        count++;
+    }
+}
+return count;",
+        includes: &[],
+        category: "testing",
+        return_type: ReturnType::Uint32,
+    },
+    MethodSpec {
         name: "makeNullShape",
         kind: MethodKind::CustomBody,
         params: &[],
@@ -6906,7 +7023,9 @@ Handle(XCAFDoc_ShapeTool) shapeTool =
 // auto-decomposed into an assembly, so a color set on this (assembly) label is
 // never emitted as a STYLED_ITEM for the underlying solid. Treating a root shape
 // as one part keeps per-label colors attached to its geometry.
-TDF_Label label = shapeTool->AddShape(get(shapeId), Standard_False);
+xcafUpdateBeforeAddShape(*shapeTool, it->second.staleAssemblies, get(shapeId));
+const TopoDS_Shape shape = xcafStandIn(*shapeTool, it->second.soleWrappers, get(shapeId));
+TDF_Label label = shapeTool->AddShape(shape, Standard_False);
 
 int facadeId = registerLabel(it->second, label);
 return facadeId;",
@@ -6939,7 +7058,9 @@ if (shape.ShapeType() != TopAbs_COMPOUND)
 
 Handle(XCAFDoc_ShapeTool) shapeTool =
     XCAFDoc_DocumentTool::ShapeTool(it->second.doc->Main());
-TDF_Label label = shapeTool->AddShape(shape, Standard_True);
+xcafUpdateBeforeAddShape(*shapeTool, it->second.staleAssemblies, shape);
+TDF_Label label =
+    xcafAddAsAssembly(*shapeTool, xcafStandIn(*shapeTool, it->second.soleWrappers, shape));
 
 int facadeId = registerLabel(it->second, label);
 return facadeId;",
@@ -6975,63 +7096,22 @@ TDF_Label parentLabel = lookupLabel(it->second.labelRegistry, parentLabelId);
 const TopoDS_Shape& child = get(shapeId);
 if (shapeTool->IsReference(parentLabel))
     throw std::runtime_error(\"xcafAddComponent: parent must be a part or an assembly, not a component\");
+// A sub-shape label sits under its part. Components added to it are lost, and the
+// cycle check cannot see which part it belongs to.
+if (!shapeTool->IsTopLevel(parentLabel))
+    throw std::runtime_error(\"xcafAddComponent: parent must be a part or an assembly, not a sub-shape\");
+if (child.IsNull())
+    throw std::runtime_error(\"xcafAddComponent: the child shape is null\");
+xcafUpdateBeforeAddShape(*shapeTool, it->second.staleAssemblies, child);
+const TopoDS_Shape placed = xcafSoleMember(*shapeTool, child);
 
-// XDE has no part that also has components: an assembly's shape is the
-// compound of its components, so a part given children would lose its own
-// geometry on export. Turn it into an assembly whose first component is the
-// geometry it had, at identity, carrying the part's name and color. The
-// registered shape keeps its facade ID; the new part label is the prototype
-// behind that component.
-if (!shapeTool->IsAssembly(parentLabel) && shapeTool->IsSimpleShape(parentLabel)) {
-    TopoDS_Shape own = shapeTool->GetShape(parentLabel);
-    bool empty = own.IsNull() || (own.ShapeType() == TopAbs_COMPOUND && own.NbChildren() == 0);
-    if (!empty) {
-        TDF_Label partLabel = shapeTool->NewShape();
-        shapeTool->SetShape(partLabel, own);
-        Handle(XCAFDoc_ColorTool) colorTool =
-            XCAFDoc_DocumentTool::ColorTool(it->second.doc->Main());
-        const XCAFDoc_ColorType colorTypes[] = {XCAFDoc_ColorGen, XCAFDoc_ColorSurf,
-                                                XCAFDoc_ColorCurv};
-        auto copyColors = [&](const TDF_Label& from, const TDF_Label& to) {
-            Quantity_Color color;
-            for (XCAFDoc_ColorType type : colorTypes) {
-                if (colorTool->GetColor(from, type, color))
-                    colorTool->SetColor(to, color, type);
-            }
-        };
-        copyColors(parentLabel, partLabel);
-        // Sub-shape labels live under the part; re-register them under the new
-        // prototype so their names, colors and facade tags follow the geometry.
-        NCollection_Sequence<TDF_Label> subs;
-        XCAFDoc_ShapeTool::GetSubShapes(parentLabel, subs);
-        for (int i = 1; i <= subs.Length(); ++i) {
-            TDF_Label oldSub = subs.Value(i);
-            TopoDS_Shape subShape;
-            TDF_Label newSub;
-            if (!XCAFDoc_ShapeTool::GetShape(oldSub, subShape) ||
-                !shapeTool->AddSubShape(partLabel, subShape, newSub) || newSub.IsNull())
-                continue;
-            Handle(TDataStd_Name) subName;
-            if (oldSub.FindAttribute(TDataStd_Name::GetID(), subName))
-                TDataStd_Name::Set(newSub, subName->Get());
-            copyColors(oldSub, newSub);
-            auto known = it->second.labelIds.find(oldSub);
-            if (known != it->second.labelIds.end()) {
-                int tagId = known->second;
-                it->second.labelIds.erase(known);
-                it->second.labelIds.emplace(newSub, tagId);
-                it->second.labelRegistry[tagId] = newSub;
-            }
-            oldSub.ForgetAllAttributes();
-        }
-        TDF_Label ownComp = shapeTool->AddComponent(parentLabel, partLabel, TopLoc_Location());
-        Handle(TDataStd_Name) nameAttr;
-        if (parentLabel.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
-            TDataStd_Name::Set(partLabel, nameAttr->Get());
-            TDataStd_Name::Set(ownComp, nameAttr->Get());
-        }
-    }
-}
+// A part that takes a first child becomes an assembly that still places its geometry.
+const TopoDS_Shape own = xcafGeometryToMove(parentLabel);
+// Refused before anything changes, so the document stays as it was.
+if (xcafShapeHolds(*shapeTool, placed, parentLabel, !own.IsNull()))
+    throw std::runtime_error(\"xcafAddComponent: an assembly cannot contain itself\");
+if (!own.IsNull())
+    movePartGeometry(it->second, parentLabel, own);
 
 // Build location transform (Euler angles in radians)
 gp_Trsf trsf;
@@ -7046,23 +7126,109 @@ trsf.SetTranslationPart(gp_Vec(tx, ty, tz));
 TopLoc_Location loc(trsf);
 
 // First add the shape as a standalone label, then add as component with location
-TDF_Label shapeLabel = shapeTool->AddShape(child);
+TDF_Label shapeLabel = xcafAddAsAssembly(*shapeTool, placed);
 TDF_Label compLabel = shapeTool->AddComponent(parentLabel, shapeLabel, loc);
 if (compLabel.IsNull())
     throw std::runtime_error(\"xcafAddComponent: parent must be a part or an assembly, not a component\");
-shapeTool->UpdateAssemblies();
+xcafMarkStale(it->second.staleAssemblies, parentLabel);
+if (!placed.IsPartner(child))
+    it->second.soleWrappers.Add(child.Located(TopLoc_Location()));
 
 int facadeId = registerLabel(it->second, compLabel);
 return facadeId;",
         includes: &[
-            "XCAFDoc_ShapeTool.hxx", "XCAFDoc_DocumentTool.hxx", "XCAFDoc_ColorTool.hxx",
-            "TDF_Label.hxx", "TopLoc_Location.hxx", "TopAbs_ShapeEnum.hxx",
-            "TDataStd_Name.hxx", "Quantity_Color.hxx", "NCollection_Sequence.hxx",
-            "XCAFDoc_ColorType.hxx",
-            "gp_Ax1.hxx", "gp_Dir.hxx", "gp_Pnt.hxx", "gp_Trsf.hxx", "gp_Vec.hxx",
+            "XCAFDoc_ShapeTool.hxx", "XCAFDoc_DocumentTool.hxx", "TDF_Label.hxx",
+            "TopLoc_Location.hxx", "gp_Ax1.hxx", "gp_Dir.hxx", "gp_Pnt.hxx",
+            "gp_Trsf.hxx", "gp_Vec.hxx",
         ],
         category: "xcaf",
         return_type: ReturnType::Int,
+    },
+    // Places a part or assembly the document already holds. The 3x4 matrix is twelve
+    // scalars because the TypeScript XCAF wrapper holds only the raw kernel, which
+    // cannot make a vector.
+    MethodSpec {
+        name: "xcafAddReference",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::DocId("docId"),
+            FacadeParam::Int("parentLabelId"),
+            FacadeParam::Int("prototypeLabelId"),
+            FacadeParam::Double("m00"),
+            FacadeParam::Double("m01"),
+            FacadeParam::Double("m02"),
+            FacadeParam::Double("m03"),
+            FacadeParam::Double("m10"),
+            FacadeParam::Double("m11"),
+            FacadeParam::Double("m12"),
+            FacadeParam::Double("m13"),
+            FacadeParam::Double("m20"),
+            FacadeParam::Double("m21"),
+            FacadeParam::Double("m22"),
+            FacadeParam::Double("m23"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+auto it = xcafDocs_.find(docId);
+if (it == xcafDocs_.end())
+    throw std::runtime_error(\"xcafAddReference: invalid document ID\");
+
+Handle(XCAFDoc_ShapeTool) shapeTool =
+    XCAFDoc_DocumentTool::ShapeTool(it->second.doc->Main());
+
+const TDF_Label parentLabel = lookupLabel(it->second.labelRegistry, parentLabelId);
+const TDF_Label prototype = lookupLabel(it->second.labelRegistry, prototypeLabelId);
+if (shapeTool->IsReference(parentLabel))
+    throw std::runtime_error(\"xcafAddReference: parent must be a part or an assembly, not a component or a located root\");
+if (!shapeTool->IsTopLevel(parentLabel))
+    throw std::runtime_error(\"xcafAddReference: parent must be a part or an assembly, not a sub-shape\");
+// A reference at the top level is no component: it is the root that AddShape makes for a
+// located shape, and it places like any other root.
+if (shapeTool->IsReference(prototype) && !shapeTool->IsTopLevel(prototype))
+    throw std::runtime_error(\"xcafAddReference: prototype must be a part or an assembly, not a component\");
+if (!shapeTool->IsTopLevel(prototype))
+    throw std::runtime_error(\"xcafAddReference: prototype must be a part or an assembly, not a sub-shape\");
+if (xcafContains(prototype, parentLabel))
+    throw std::runtime_error(\"xcafAddReference: an assembly cannot contain itself\");
+const TopLoc_Location placement(xcafRigidPlacement(
+    {m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23}, \"xcafAddReference\"));
+
+// Every refusal is above, so a refused call leaves the document as it was.
+const TopoDS_Shape own = xcafGeometryToMove(parentLabel);
+if (!own.IsNull())
+    movePartGeometry(it->second, parentLabel, own);
+const TDF_Label component = shapeTool->AddComponent(parentLabel, prototype, placement);
+if (component.IsNull())
+    throw std::runtime_error(\"xcafAddReference: parent must be a part or an assembly\");
+xcafMarkStale(it->second.staleAssemblies, parentLabel);
+return registerLabel(it->second, component);",
+        includes: &[
+            "XCAFDoc_ShapeTool.hxx", "XCAFDoc_DocumentTool.hxx", "TDF_Label.hxx",
+            "TopLoc_Location.hxx",
+        ],
+        category: "xcaf",
+        return_type: ReturnType::Int,
+    },
+    // Declares the unit the document's shapes are in. It scales nothing: the STEP and
+    // glTF writers read it and convert from it. Only a call sets the attribute, so a
+    // document that never declares a unit writes what it always did.
+    MethodSpec {
+        name: "xcafSetLengthUnit",
+        kind: MethodKind::CustomBody,
+        params: &[FacadeParam::DocId("docId"), FacadeParam::String("unit")],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+auto it = xcafDocs_.find(docId);
+if (it == xcafDocs_.end())
+    throw std::runtime_error(\"xcafSetLengthUnit: invalid document ID\");
+const UnitsMethods_LengthUnit lengthUnit = stepLengthUnit(unit, \"xcafSetLengthUnit\");
+XCAFDoc_DocumentTool::SetLengthUnit(it->second.doc, 1.0, lengthUnit);
+it->second.lengthUnit = lengthUnit;",
+        includes: &["XCAFDoc_DocumentTool.hxx", "UnitsMethods_LengthUnit.hxx"],
+        category: "xcaf",
+        return_type: ReturnType::Void,
     },
     MethodSpec {
         name: "xcafSetColor",
@@ -7167,7 +7333,9 @@ if (colorTool->GetColor(label, XCAFDoc_ColorGen, color) ||
 info.isAssembly = shapeTool->IsAssembly(label);
 info.isComponent = shapeTool->IsComponent(label);
 
-// Shape
+// Shape. Only what is stale inside this label is rebuilt, so reading each part or
+// sub-assembly while a document is built stays cheap.
+xcafUpdate(it->second.staleAssemblies, label);
 TopoDS_Shape shape;
 if (shapeTool->GetShape(label, shape) && !shape.IsNull()) {
     info.shapeId = store(shape);
@@ -7363,7 +7531,10 @@ return facadeId;",
 auto it = xcafDocs_.find(docId);
 if (it == xcafDocs_.end())
     throw std::runtime_error(\"xcafExportSTEP: invalid document ID\");
-return writeStep(it->second.doc, StepWriteOptions{}, \"xcafExportSTEP\");",
+xcafUpdateAll(it->second.staleAssemblies);
+StepWriteOptions options;
+options.unit = it->second.lengthUnit;
+return writeStep(it->second.doc, options, \"xcafExportSTEP\");",
         includes: &[],
         category: "xcaf",
         return_type: ReturnType::String,
@@ -7380,6 +7551,7 @@ return writeStep(it->second.doc, StepWriteOptions{}, \"xcafExportSTEP\");",
 auto it = xcafDocs_.find(docId);
 if (it == xcafDocs_.end())
     throw std::runtime_error(\"xcafExportSTEPWithUnit: invalid document ID\");
+xcafUpdateAll(it->second.staleAssemblies);
 StepWriteOptions options;
 options.unit = stepLengthUnit(unit, \"xcafExportSTEPWithUnit\");
 return writeStep(it->second.doc, options, \"xcafExportSTEPWithUnit\");",
@@ -7403,9 +7575,11 @@ return writeStep(it->second.doc, options, \"xcafExportSTEPWithUnit\");",
 auto it = xcafDocs_.find(docId);
 if (it == xcafDocs_.end())
     throw std::runtime_error(\"xcafExportSTEPWithOptions: invalid document ID\");
-return writeStep(it->second.doc,
-                 stepWriteOptions(unit, schema, \"xcafExportSTEPWithOptions\"),
-                 \"xcafExportSTEPWithOptions\");",
+xcafUpdateAll(it->second.staleAssemblies);
+StepWriteOptions options = stepWriteOptions(unit, schema, \"xcafExportSTEPWithOptions\");
+if (unit.empty())
+    options.unit = it->second.lengthUnit;
+return writeStep(it->second.doc, options, \"xcafExportSTEPWithOptions\");",
         includes: &[],
         category: "xcaf",
         return_type: ReturnType::String,
@@ -7488,28 +7662,9 @@ return tmpPath;",
 auto it = xcafDocs_.find(docId);
 if (it == xcafDocs_.end())
     throw std::runtime_error(\"xcafExportGLB: invalid document ID\");
-
-// Tessellate all shapes in the document
-Handle(XCAFDoc_ShapeTool) shapeTool =
-    XCAFDoc_DocumentTool::ShapeTool(it->second.doc->Main());
-NCollection_Sequence<TDF_Label> labels;
-shapeTool->GetFreeShapes(labels);
-for (int i = 1; i <= labels.Length(); ++i) {
-    TopoDS_Shape shape;
-    if (shapeTool->GetShape(labels.Value(i), shape)) {
-        BRepMesh_IncrementalMesh mesh(shape, linDeflection, Standard_False, angDeflection,
-                                      Standard_True);
-    }
-}
-
-NCollection_IndexedDataMap<TCollection_AsciiString, TCollection_AsciiString> fileInfo;
-return writeToMemory(\".glb\", [&](const TCollection_AsciiString& url) {
-    Handle(RWGltf_CafWriter) writer = new RWGltf_CafWriter(url, Standard_True);
-    writer->SetTransformationFormat(RWGltf_WriterTrsfFormat_Compact);
-    if (!writer->Perform(it->second.doc, fileInfo, Message_ProgressRange())) {
-        throw std::runtime_error(\"xcafExportGLB: write failed\");
-    }
-});",
+xcafUpdateAll(it->second.staleAssemblies);
+return writeGlb(it->second.doc, linDeflection, angDeflection, GltfWriteOptions{},
+                \"xcafExportGLB\");",
         includes: &[
             "XCAFDoc_ShapeTool.hxx", "XCAFDoc_DocumentTool.hxx",
             "TDF_Label.hxx", "NCollection_Sequence.hxx",
@@ -7517,6 +7672,35 @@ return writeToMemory(\".glb\", [&](const TCollection_AsciiString& url) {
             "NCollection_IndexedDataMap.hxx", "TCollection_AsciiString.hxx",
             "Message_ProgressRange.hxx",
         ],
+        category: "xcaf",
+        return_type: ReturnType::Bytes,
+    },
+    // xcafExportGLB with the glTF writer's unit, node and mesh name formats and
+    // UV export chosen per call; an empty name keeps the writer's default.
+    MethodSpec {
+        name: "xcafExportGLBWithOptions",
+        kind: MethodKind::CustomBody,
+        params: &[
+            FacadeParam::DocId("docId"),
+            FacadeParam::Double("linDeflection"),
+            FacadeParam::Double("angDeflection"),
+            FacadeParam::String("unit"),
+            FacadeParam::String("nodeNameFormat"),
+            FacadeParam::String("meshNameFormat"),
+            FacadeParam::Bool("forceUVExport"),
+        ],
+        occt_class: "",
+        ctor_args: "",
+        setup_code: "\
+auto it = xcafDocs_.find(docId);
+if (it == xcafDocs_.end())
+    throw std::runtime_error(\"xcafExportGLBWithOptions: invalid document ID\");
+xcafUpdateAll(it->second.staleAssemblies);
+GltfWriteOptions options = gltfWriteOptions(unit, nodeNameFormat, meshNameFormat, forceUVExport,
+                                            \"xcafExportGLBWithOptions\");
+return writeGlb(it->second.doc, linDeflection, angDeflection, options,
+                \"xcafExportGLBWithOptions\");",
+        includes: &[],
         category: "xcaf",
         return_type: ReturnType::Bytes,
     },

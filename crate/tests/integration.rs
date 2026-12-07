@@ -9,7 +9,7 @@
 use occt_wasm::wasmtime::{Engine, Module, StoreLimitsBuilder};
 use occt_wasm::{
     CurveGeometry, DocumentHandle, OcctError, OcctKernel, OcctResult, ShapeHandle, SurfaceData,
-    Vec3,
+    Vec3, XcafAddReferenceRequest, XcafExportGlbWithOptionsRequest,
 };
 
 mod common;
@@ -238,6 +238,152 @@ fn tessellate_box() {
     assert_eq!(mesh.positions.len(), mesh.normals.len());
 }
 
+/// The bound the hashes in mesh and wireframe groups are taken with.
+const GROUP_HASH_BOUND: i32 = i32::MAX;
+
+fn assert_distinct(hashes: &[i32]) {
+    let mut sorted = hashes.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), hashes.len(), "two sub-shapes share a hash");
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn mesh_face_groups_indexed() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
+    let mesh = kernel.mesh_shape(shape, 0.1, 0.5).unwrap();
+    let hashes = kernel
+        .sub_shape_hashes(shape, "face", GROUP_HASH_BOUND)
+        .unwrap();
+    assert_distinct(&hashes);
+
+    let groups: Vec<&[i32]> = mesh.face_groups.chunks_exact(3).collect();
+    assert_eq!(groups.len(), 6, "one group per face of the box");
+    assert_eq!(
+        mesh.face_groups_indexed.len(),
+        groups.len(),
+        "one position per face group"
+    );
+    for (g, (group, &position)) in groups.iter().zip(&mesh.face_groups_indexed).enumerate() {
+        assert_eq!(
+            hashes[usize::try_from(position).unwrap()],
+            group[2],
+            "group {g}: the face at its position has its hash"
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn wireframe_edge_groups_indexed() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    // A sphere's poles are degenerate edges, which the wireframe does not draw.
+    let sphere = kernel.make_sphere(10.0).unwrap();
+    let drawn = kernel.wireframe(sphere, 0.1, 0).unwrap();
+    let hashes = kernel
+        .sub_shape_hashes(sphere, "edge", GROUP_HASH_BOUND)
+        .unwrap();
+    assert_distinct(&hashes);
+
+    let groups: Vec<&[i32]> = drawn.edge_groups.chunks_exact(3).collect();
+    assert!(groups.len() < hashes.len(), "the poles have no group");
+    assert_eq!(
+        drawn.edge_groups_indexed.len(),
+        groups.len(),
+        "one position per edge group"
+    );
+    for (g, (group, &position)) in groups.iter().zip(&drawn.edge_groups_indexed).enumerate() {
+        assert_eq!(
+            hashes[usize::try_from(position).unwrap()],
+            group[2],
+            "group {g}: the edge at its position has its hash"
+        );
+    }
+    // A drawn edge comes after a skipped one, so a group's index is not its position.
+    let in_group_order: Vec<i32> = (0..).take(groups.len()).collect();
+    assert_ne!(drawn.edge_groups_indexed, in_group_order);
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn sub_shapes_indexed_places_a_part_in_a_shape() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
+    let faces = kernel.get_sub_shapes(shape, "face").unwrap();
+    let third = kernel.sub_shapes_indexed(shape, faces[3], "face").unwrap();
+    assert_eq!(third, [3]);
+
+    let stranger = kernel.make_sphere(1.0).unwrap();
+    let absent = kernel.sub_shapes_indexed(shape, stranger, "face").unwrap();
+    assert_eq!(absent, [-1]);
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn ancestors_indexed_names_the_two_faces_at_each_box_edge() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let shape = kernel.make_box(10.0, 20.0, 30.0).unwrap();
+    let ancestors = kernel.ancestors_indexed(shape, "edge", "face").unwrap();
+    let two_each: Vec<i32> = (0..=12).map(|edge| edge * 2).collect();
+    assert_eq!(ancestors.offsets, two_each);
+    assert_eq!(ancestors.values.len(), 24);
+    for pair in ancestors.values.chunks_exact(2) {
+        assert!(0 <= pair[0] && pair[0] < pair[1] && pair[1] < 6, "{pair:?}");
+    }
+    assert!(kernel.ancestors_indexed(shape, "face", "edge").is_err());
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn a_failed_mesh_call_leaves_the_result_buffers_sound() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let shape = kernel.make_sphere(10.0).unwrap();
+    let released = kernel.make_box(1.0, 1.0, 1.0).unwrap();
+    kernel.release(released).unwrap();
+
+    // Each round reads, fails, and allocates again: a buffer freed twice shows up
+    // as a trap or as one block handed to two results.
+    for _ in 0..4 {
+        let mesh = kernel.mesh_shape(shape, 0.1, 0.5).unwrap();
+        assert!(kernel.mesh_shape(released, 0.1, 0.5).is_err());
+        assert_eq!(
+            kernel.mesh_shape(shape, 0.1, 0.5).unwrap().positions,
+            mesh.positions
+        );
+
+        let edges = kernel.wireframe(shape, 0.1, 0).unwrap();
+        assert!(kernel.wireframe(released, 0.1, 0).is_err());
+        assert_eq!(
+            kernel.wireframe(shape, 0.1, 0).unwrap().points,
+            edges.points
+        );
+
+        let batch = kernel.mesh_batch(&[shape], 0.1, 0.5).unwrap();
+        assert!(kernel.mesh_batch(&[released], 0.1, 0.5).is_err());
+        assert_eq!(
+            kernel.mesh_batch(&[shape], 0.1, 0.5).unwrap().positions,
+            batch.positions
+        );
+    }
+}
+
 #[test]
 #[cfg_attr(
     debug_assertions,
@@ -269,6 +415,23 @@ fn brep_binary_roundtrip() {
     let restored = kernel.import_brep_binary(&bytes).unwrap();
     assert!((kernel.get_volume(restored).unwrap() - 6000.0).abs() < 1e-6);
     assert!(kernel.import_brep_binary(b"not a brep").is_err());
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn an_error_without_text_from_occt_still_says_what_failed() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let error = kernel.make_box(0.0, 1.0, 1.0).unwrap_err();
+    let OcctError::Operation { message, .. } = &error else {
+        panic!("expected an operation error, got {error}");
+    };
+    assert!(
+        message.contains("makeBox: Standard_DomainError"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -559,6 +722,87 @@ fn xcaf_document_assembly() {
     debug_assertions,
     ignore = "requires optimized wasmtime; run in release mode"
 )]
+fn xcaf_add_reference_places_a_label_at_a_matrix() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, root, comp) = housing_with_gear(&mut kernel).unwrap();
+    let gear = kernel.xcaf_get_referred_label(doc, comp).unwrap();
+    // A quarter turn about Y, then a shift along X.
+    let quarter_turn = [0.0, 0.0, 1.0, 40.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0];
+    let place = |kernel: &mut OcctKernel, m: [f64; 12]| {
+        kernel.xcaf_add_reference(XcafAddReferenceRequest {
+            doc_id: doc,
+            parent_label_id: root,
+            prototype_label_id: gear,
+            m00: m[0],
+            m01: m[1],
+            m02: m[2],
+            m03: m[3],
+            m10: m[4],
+            m11: m[5],
+            m12: m[6],
+            m13: m[7],
+            m20: m[8],
+            m21: m[9],
+            m22: m[10],
+            m23: m[11],
+        })
+    };
+
+    let placed = place(&mut kernel, quarter_turn).unwrap();
+    assert_eq!(kernel.xcaf_get_referred_label(doc, placed).unwrap(), gear);
+    let location = kernel.xcaf_get_label_location(doc, placed).unwrap();
+    for (got, want) in location.iter().zip(quarter_turn) {
+        assert!((got - want).abs() < 1e-9, "{location:?}");
+    }
+
+    let mut mirrored = quarter_turn;
+    mirrored[5] = -1.0;
+    assert!(place(&mut kernel, mirrored).is_err());
+    kernel.xcaf_close(doc).unwrap();
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn xcaf_add_component_places_a_one_solid_compound_as_a_part() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, root, _) = housing_with_gear(&mut kernel).unwrap();
+    let solid = kernel.make_box(2.0, 2.0, 2.0).unwrap();
+    let wrapper = kernel.make_compound(&[solid]).unwrap();
+
+    let placed = kernel
+        .xcaf_add_component(doc, root, wrapper, 30.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        .unwrap();
+    let part = kernel.xcaf_get_referred_label(doc, placed).unwrap();
+    assert!(!kernel.xcaf_get_label_info(doc, part).unwrap().is_assembly);
+    assert_eq!(kernel.xcaf_get_referred_label(doc, part).unwrap(), 0);
+    kernel.xcaf_close(doc).unwrap();
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn xcaf_set_length_unit_sets_the_default_step_unit() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, _, _) = housing_with_gear(&mut kernel).unwrap();
+    assert!(kernel.xcaf_set_length_unit(doc, "furlong").is_err());
+    kernel.xcaf_set_length_unit(doc, "inch").unwrap();
+    let inches = kernel.xcaf_export_step(doc).unwrap();
+    assert!(inches.contains("'INCH'"));
+    let millimeters = kernel.xcaf_export_step_with_unit(doc, "mm").unwrap();
+    assert!(!millimeters.contains("'INCH'"));
+    kernel.xcaf_close(doc).unwrap();
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
 fn xcaf_export_glb() {
     let mut kernel = kernel().expect("instantiate embedded OCCT module");
     let (doc, _, _) = housing_with_gear(&mut kernel).unwrap();
@@ -567,6 +811,51 @@ fn xcaf_export_glb() {
     assert_eq!(u32::from_le_bytes(glb[4..8].try_into().unwrap()), 2);
     let length = u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize;
     assert_eq!(length, glb.len());
+    kernel.xcaf_close(doc).unwrap();
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn xcaf_export_glb_with_options() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let (doc, _, _) = housing_with_gear(&mut kernel).unwrap();
+    kernel.xcaf_set_length_unit(doc, "mm").unwrap();
+    let contains = |glb: &[u8], text: &[u8]| glb.windows(text.len()).any(|w| w == text);
+    let plain = kernel.xcaf_export_glb(doc, 0.5, 0.5).unwrap();
+    assert!(contains(&plain, b"gear-1"));
+    assert!(!contains(&plain, b"TEXCOORD_0"));
+
+    let mut export = |unit: &str, node: &str, mesh: &str, uvs: bool| {
+        kernel.xcaf_export_glb_with_options(XcafExportGlbWithOptionsRequest {
+            doc_id: doc,
+            lin_deflection: 0.5,
+            ang_deflection: 0.5,
+            unit,
+            node_name_format: node,
+            mesh_name_format: mesh,
+            force_uv_export: uvs,
+        })
+    };
+    assert_eq!(export("", "", "", false).unwrap(), plain);
+
+    // The document is in millimeters, so the default GLB is in meters.
+    assert_ne!(export("mm", "", "", false).unwrap(), plain);
+
+    let unnamed = export("", "empty", "empty", false).unwrap();
+    assert!(!contains(&unnamed, b"gear-1"));
+
+    let uvs = export("", "", "", true).unwrap();
+    assert!(contains(&uvs, b"TEXCOORD_0"));
+
+    for (unit, node, mesh) in [("furlong", "", ""), ("", "bogus", ""), ("", "", "bogus")] {
+        assert!(
+            export(unit, node, mesh, false).is_err(),
+            "accepted unit {unit:?}, node {node:?}, mesh {mesh:?}"
+        );
+    }
     kernel.xcaf_close(doc).unwrap();
 }
 
@@ -835,6 +1124,28 @@ fn fillet_radii_gives_each_edge_its_own_radius() {
         .unwrap();
     let radius_one: f64 = [1.0; 4].into_iter().map(loss).sum();
     assert!(kernel.get_volume(history.result()).unwrap() < 1000.0 - radius_one);
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
+fn fillet_concave_scoops_a_quarter_round_along_an_edge() {
+    let mut kernel = kernel().expect("instantiate embedded OCCT module");
+    let cube = kernel.make_box(10.0, 10.0, 10.0).unwrap();
+    let edges = vertical_edges(&mut kernel, cube).unwrap();
+
+    let scooped = kernel.fillet_concave(cube, &edges[..1], 2.0).unwrap();
+
+    let volume = kernel.get_volume(scooped).unwrap();
+    let removed = std::f64::consts::FRAC_PI_4 * 2.0 * 2.0 * 10.0;
+    let expected = 1000.0 - removed;
+    assert!(
+        (volume - expected).abs() < 1e-6,
+        "volume {volume}, expected {expected}"
+    );
+    assert!(kernel.fillet_concave(cube, &edges[..1], 0.0).is_err());
 }
 
 #[test]
@@ -1397,6 +1708,10 @@ fn runs(flat: &[i32]) -> Result<Vec<(i32, Vec<i32>)>, &'static str> {
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "requires optimized wasmtime; run in release mode"
+)]
 fn history_runs_reject_malformed_records() {
     assert_eq!(runs(&[]), Ok(Vec::new()));
     assert_eq!(runs(&[1, 0, 2, 1, 3]), Ok(vec![(1, vec![]), (2, vec![3])]));

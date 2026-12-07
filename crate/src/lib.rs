@@ -47,7 +47,7 @@
 //! you build come from the same version the kernel links against.
 
 // x-release-please-start-version
-#![doc(html_root_url = "https://docs.rs/occt-wasm/7.3.0")]
+#![doc(html_root_url = "https://docs.rs/occt-wasm/8.3.1")]
 // x-release-please-end
 pub mod error;
 mod host;

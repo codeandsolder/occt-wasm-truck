@@ -2,53 +2,88 @@
 #include <BRepCheck_Analyzer.hxx>
 #include "occt_kernel.h"
 
+#include <BOPAlgo_ArgumentAnalyzer.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Curve2d.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeShapeOnMesh.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_ModifyShape.hxx>
 #include <BRepBuilderAPI_NurbsConvert.hxx>
+#include <BRepBuilderAPI_TransitionMode.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepGProp_Domain.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepGProp_MeshProps.hxx>
 #include <BRepGProp_Sinert.hxx>
 #include <BRepGProp_Vinert.hxx>
+#include <BRepLProp_CLProps.hxx>
 #include <BRepLib_ToolTriangulatedShape.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepOffsetAPI_MakeOffsetShape.hxx>
+#include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
+#include <BRepOffset_Mode.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_CopyModification.hxx>
 #include <BRepTools_History.hxx>
+#include <BRepTools_Modification.hxx>
+#include <BRepTools_Modifier.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Convert_ParameterisationType.hxx>
 #include <DESTEP_Parameters.hxx>
 #include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2dConvert.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_BezierCurve.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAbs_CurveType.hxx>
+#include <GeomAbs_JoinType.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <GeomConvert_BSplineSurfaceToBezierSurface.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_Line.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <STEPControl_Reader.hxx>
 #include <StepData_StepModel.hxx>
 #include <Message_ProgressRange.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Sequence.hxx>
 #include <NCollection_Vec3.hxx>
 #include <OSD.hxx>
 #include <OSD_FileSystem.hxx>
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Precision.hxx>
+#include <Quantity_Color.hxx>
+#include <RWGltf_CafWriter.hxx>
 #include <RWStl_Reader.hxx>
 #include <STEPCAFControl_Writer.hxx>
 #include <STEPControl_StepModelType.hxx>
@@ -57,7 +92,11 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_ReadLineBuffer.hxx>
+#include <TDataStd_Name.hxx>
+#include <TNaming_Builder.hxx>
 #include <TopAbs_Orientation.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -68,16 +107,25 @@
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <UnitsMethods.hxx>
+#include <XCAFDoc_ColorTool.hxx>
+#include <XCAFDoc_ColorType.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 #include <istream>
 #include <limits>
@@ -85,6 +133,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -125,6 +174,1015 @@ TDF_Label lookupLabel(const std::map<int, TDF_Label>& registry, int labelId) {
         throw std::runtime_error("invalid label ID: " + std::to_string(labelId));
     }
     return it->second;
+}
+
+namespace {
+
+// The label that owns what `label` places, through any chain of references.
+TDF_Label resolveReferences(TDF_Label label) {
+    TDF_Label referred;
+    while (XCAFDoc_ShapeTool::GetReferredShape(label, referred)) {
+        label = referred;
+    }
+    return label;
+}
+
+// `seen` keeps a prototype that many components share from being walked again.
+bool labelContains(const TDF_Label& item, const TDF_Label& target,
+                   std::unordered_set<TDF_Label>& seen) {
+    if (item == target) {
+        return true;
+    }
+    if (!seen.insert(item).second) {
+        return false;
+    }
+    TDF_Label referred;
+    if (XCAFDoc_ShapeTool::GetReferredShape(item, referred)) {
+        return labelContains(referred, target, seen);
+    }
+    NCollection_Sequence<TDF_Label> components;
+    XCAFDoc_ShapeTool::GetComponents(item, components);
+    for (int i = 1; i <= components.Length(); ++i) {
+        if (labelContains(components.Value(i), target, seen)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// True when `matches` holds for a label that XCAFDoc_ShapeTool::AddShape would reuse
+// for `shape` or, as it does for a compound it has not seen, for one of its members.
+bool anyReusedLabel(const XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape,
+                    const std::function<bool(const TDF_Label&)>& matches) {
+    const TopoDS_Shape unlocated = shape.Located(TopLoc_Location());
+    TDF_Label found;
+    if (shapeTool.FindShape(shape, found, true) || shapeTool.FindShape(unlocated, found, true)) {
+        return matches(found);
+    }
+    if (shape.ShapeType() != TopAbs_COMPOUND) {
+        return false;
+    }
+    for (TopoDS_Iterator it(unlocated); it.More(); it.Next()) {
+        // AddShape looks a compound's member up without its location.
+        if (anyReusedLabel(shapeTool, it.Value().Located(TopLoc_Location()), matches)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Appends the assemblies that hold `label` as a component. A located shape puts a top-level
+// reference between the two, so those are followed.
+void appendAssembliesUsing(const TDF_Label& label, std::vector<TDF_Label>& assemblies) {
+    NCollection_Sequence<TDF_Label> users;
+    XCAFDoc_ShapeTool::GetUsers(label, users);
+    for (int i = 1; i <= users.Length(); ++i) {
+        const TDF_Label user = users.Value(i);
+        if (XCAFDoc_ShapeTool::IsAssembly(user.Father())) {
+            assemblies.push_back(user.Father());
+        } else {
+            appendAssembliesUsing(user, assemblies);
+        }
+    }
+}
+
+// Rebuilds the compound of `assembly` if it is stale, after the stale ones inside it.
+// XCAFDoc_ShapeTool::UpdateAssemblies is not used, for two reasons:
+// - It does not walk past a component that refers to another reference, as one placed by a
+//   located shape does, so an assembly behind such a component keeps its old compound.
+// - It finds changes by comparing locations, which compare by identity. AddShape rewrites
+//   a compound's empty locations in place, so it replaced compounds that had not changed,
+//   and a handle to one, placed again, made a detached copy of the assembly.
+void rebuildAssembly(const TDF_Label& assembly, std::unordered_set<TDF_Label>& stale) {
+    if (stale.erase(assembly) == 0) {
+        return;
+    }
+    NCollection_Sequence<TDF_Label> components;
+    XCAFDoc_ShapeTool::GetComponents(assembly, components);
+    TopoDS_Compound compound;
+    BRep_Builder builder;
+    builder.MakeCompound(compound);
+    for (int i = 1; i <= components.Length(); ++i) {
+        rebuildAssembly(resolveReferences(components.Value(i)), stale);
+        const TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(components.Value(i));
+        if (!shape.IsNull()) {
+            builder.Add(compound, shape);
+        }
+    }
+    TNaming_Builder naming(assembly);
+    naming.Generated(compound);
+}
+
+// By value, not by form: OCCT's "empty" location is a scale of 1.
+bool xcafMovesNothing(const TopLoc_Location& location) {
+    const gp_Trsf trsf = location.Transformation();
+    for (int row = 1; row <= 3; ++row) {
+        for (int column = 1; column <= 4; ++column) {
+            if (trsf.Value(row, column) != (row == column ? 1.0 : 0.0)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+bool xcafContains(const TDF_Label& item, const TDF_Label& target) {
+    // A free label is no component's target, so only the label itself holds it. This keeps
+    // the check cheap while components go into a root.
+    if (XCAFDoc_ShapeTool::IsFree(target)) {
+        return item == target;
+    }
+    std::unordered_set<TDF_Label> seen;
+    return labelContains(item, target, seen);
+}
+
+bool xcafShapeHolds(const XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape,
+                    const TDF_Label& target, bool targetMovesItsGeometry) {
+    return anyReusedLabel(shapeTool, shape, [&](const TDF_Label& found) {
+        return !(targetMovesItsGeometry && found == target) && xcafContains(found, target);
+    });
+}
+
+TopoDS_Shape xcafGeometryToMove(const TDF_Label& label) {
+    if (XCAFDoc_ShapeTool::IsAssembly(label) || !XCAFDoc_ShapeTool::IsSimpleShape(label)) {
+        return TopoDS_Shape();
+    }
+    const TopoDS_Shape own = XCAFDoc_ShapeTool::GetShape(label);
+    if (own.IsNull() || (own.ShapeType() == TopAbs_COMPOUND && own.NbChildren() == 0)) {
+        return TopoDS_Shape();
+    }
+    return own;
+}
+
+gp_Trsf xcafRigidPlacement(const std::array<double, 12>& m, const char* op) {
+    // Wide enough for a matrix that passed through single precision.
+    constexpr double tolerance = 1e-6;
+    for (const double value : m) {
+        if (!std::isfinite(value)) {
+            throw std::runtime_error(std::string(op) + ": the matrix must be finite");
+        }
+    }
+    const gp_XYZ rows[3] = {{m[0], m[1], m[2]}, {m[4], m[5], m[6]}, {m[8], m[9], m[10]}};
+    // SetValues does not check this: it reads a mirror or a scale as such, and straightens
+    // a shear without a word.
+    for (int i = 0; i < 3; ++i) {
+        for (int j = i; j < 3; ++j) {
+            if (std::abs(rows[i].Dot(rows[j]) - (i == j ? 1.0 : 0.0)) > tolerance) {
+                throw std::runtime_error(std::string(op) +
+                                         ": the matrix must be rigid, with no scale or shear");
+            }
+        }
+    }
+    if (rows[0].Dot(rows[1].Crossed(rows[2])) < 0.0) {
+        throw std::runtime_error(std::string(op) + ": the matrix must be rigid, with no mirror");
+    }
+    gp_Trsf trsf;
+    trsf.SetValues(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
+    // An imprecise rotation leaves a scale near 1, which a location refuses.
+    trsf.SetScaleFactor(1.0);
+    return trsf;
+}
+
+TopoDS_Shape xcafSoleMember(const XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape) {
+    TDF_Label held;
+    if (shape.ShapeType() != TopAbs_COMPOUND || !xcafMovesNothing(shape.Location()) ||
+        shapeTool.FindShape(shape, held, true) ||
+        shapeTool.FindShape(shape.Located(TopLoc_Location()), held, true)) {
+        return shape;
+    }
+    TopoDS_Iterator it(shape);
+    if (!it.More()) {
+        return shape;
+    }
+    const TopoDS_Shape member = it.Value();
+    it.Next();
+    if (it.More() || member.ShapeType() == TopAbs_COMPOUND ||
+        member.ShapeType() == TopAbs_COMPSOLID || !xcafMovesNothing(member.Location())) {
+        return shape;
+    }
+    return member.Located(TopLoc_Location());
+}
+
+TopoDS_Shape
+xcafStandIn(const XCAFDoc_ShapeTool& shapeTool,
+            const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& wrappers,
+            const TopoDS_Shape& shape) {
+    if (shape.IsNull()) {
+        return shape;
+    }
+    const TopoDS_Shape unlocated = shape.Located(TopLoc_Location());
+    TDF_Label held;
+    if (!wrappers.Contains(unlocated) || shapeTool.FindShape(shape, held, true) ||
+        shapeTool.FindShape(unlocated, held, true)) {
+        return shape;
+    }
+    const TopLoc_Location location =
+        xcafMovesNothing(shape.Location()) ? TopLoc_Location() : shape.Location();
+    return TopoDS_Iterator(unlocated).Value().Located(location);
+}
+
+TDF_Label xcafAddAsAssembly(XCAFDoc_ShapeTool& shapeTool, const TopoDS_Shape& shape) {
+    TDF_Label known;
+    const bool isKnown = shapeTool.FindShape(shape, known, true) ||
+                         shapeTool.FindShape(shape.Located(TopLoc_Location()), known, true);
+    return shapeTool.AddShape(shape, Standard_True, !isKnown);
+}
+
+void xcafMarkStale(std::unordered_set<TDF_Label>& stale, const TDF_Label& assembly) {
+    std::vector<TDF_Label> pending{assembly};
+    while (!pending.empty()) {
+        const TDF_Label label = pending.back();
+        pending.pop_back();
+        // Everything above a label that is already stale is stale too.
+        if (stale.insert(label).second) {
+            appendAssembliesUsing(label, pending);
+        }
+    }
+}
+
+void xcafUpdate(std::unordered_set<TDF_Label>& stale, const TDF_Label& label) {
+    if (!stale.empty()) {
+        rebuildAssembly(resolveReferences(label), stale);
+    }
+}
+
+void xcafUpdateAll(std::unordered_set<TDF_Label>& stale) {
+    while (!stale.empty()) {
+        const TDF_Label next = *stale.begin();
+        rebuildAssembly(next, stale);
+    }
+}
+
+void xcafUpdateBeforeAddShape(const XCAFDoc_ShapeTool& shapeTool,
+                              std::unordered_set<TDF_Label>& stale, const TopoDS_Shape& shape) {
+    if (shape.IsNull()) {
+        return;
+    }
+    // A rebuilt label no longer matches its old compound, so AddShape then searches that
+    // compound's members instead. Search again until nothing it would reuse is stale.
+    const auto rebuildsStale = [&](const TDF_Label& found) {
+        const TDF_Label owner = resolveReferences(found);
+        if (stale.count(owner) == 0) {
+            return false;
+        }
+        rebuildAssembly(owner, stale);
+        return true;
+    };
+    while (!stale.empty() && anyReusedLabel(shapeTool, shape, rebuildsStale)) {
+    }
+}
+
+// --- Sweep inputs ---
+
+namespace {
+
+void requireUsableEdges(const TopoDS_Shape& shape, const std::string& subject) {
+    bool hasEdge = false;
+    for (TopExp_Explorer ex(shape, TopAbs_EDGE); ex.More(); ex.Next()) {
+        if (BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) {
+            throw std::runtime_error(subject + " has a degenerate edge");
+        }
+        hasEdge = true;
+    }
+    if (!hasEdge) {
+        throw std::runtime_error(subject + " has no edge");
+    }
+    GProp_GProps props;
+    BRepGProp::LinearProperties(shape, props);
+    if (!(props.Mass() > Precision::Confusion())) {
+        throw std::runtime_error(subject + " has no length");
+    }
+}
+
+} // namespace
+
+void requireSweepWire(const TopoDS_Shape& wire, const char* op, const char* what) {
+    const std::string subject = std::string(op) + ": the " + what;
+    if (wire.IsNull() || wire.ShapeType() != TopAbs_WIRE) {
+        throw std::runtime_error(subject + " must be a wire");
+    }
+    requireUsableEdges(wire, subject);
+}
+
+void requireSweepProfile(const TopoDS_Shape& profile, const char* op) {
+    const std::string subject = std::string(op) + ": the profile";
+    if (profile.IsNull()) {
+        throw std::runtime_error(subject + " is null");
+    }
+    if (profile.ShapeType() == TopAbs_WIRE || profile.ShapeType() == TopAbs_EDGE) {
+        requireUsableEdges(profile, subject);
+        return;
+    }
+    // MakePipe sweeps faces, shells and compounds too, and reaches the same edges.
+    for (TopExp_Explorer ex(profile, TopAbs_EDGE); ex.More(); ex.Next()) {
+        if (BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) {
+            throw std::runtime_error(subject + " has a degenerate edge");
+        }
+    }
+    for (TopExp_Explorer ex(profile, TopAbs_WIRE); ex.More(); ex.Next()) {
+        if (!TopExp_Explorer(ex.Current(), TopAbs_EDGE).More()) {
+            throw std::runtime_error(subject + " has a wire with no edge");
+        }
+    }
+}
+
+int sweepSegmentLimit(const TopoDS_Shape& profile) {
+    // At most 15 coefficients (OCCT caps the degree at 14) of 8 bytes, for 3 coordinates
+    // and a weight at each pole, in at most 512 MB. A line or a conic converts to fewer
+    // than 16 poles.
+    constexpr int spansTimesPoles = (512 * 1024 * 1024) / (15 * 4 * 8);
+    int poles = 0;
+    for (TopExp_Explorer ex(profile, TopAbs_EDGE); ex.More(); ex.Next()) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(ex.Current()));
+        if (curve.GetType() == GeomAbs_BSplineCurve) {
+            poles += curve.BSpline()->NbPoles();
+        } else if (curve.GetType() == GeomAbs_BezierCurve) {
+            poles += curve.Bezier()->NbPoles();
+        } else {
+            poles += 16;
+        }
+    }
+    return std::max(1, spansTimesPoles / std::max(poles, 16));
+}
+
+// --- Transformed edges ---
+
+void unwrapEdgeCurves(const TopoDS_Shape& shape) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(shape, TopAbs_EDGE, edges);
+    BRep_Builder builder;
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+        TopLoc_Location location;
+        double first = 0.0;
+        double last = 0.0;
+        const Handle(Geom_TrimmedCurve) trimmed =
+            occ::down_cast<Geom_TrimmedCurve>(BRep_Tool::Curve(edge, location, first, last));
+        if (trimmed.IsNull()) {
+            continue;
+        }
+        builder.UpdateEdge(edge, trimmed->BasisCurve(), location, BRep_Tool::Tolerance(edge));
+        builder.Range(edge, first, last, Standard_True);
+    }
+}
+
+// --- Offset inputs and results ---
+
+TopoDS_Shape soleMember(const TopoDS_Shape& shape) {
+    if (!shape.IsNull() && shape.ShapeType() == TopAbs_COMPOUND) {
+        TopoDS_Iterator it(shape);
+        if (it.More()) {
+            const TopoDS_Shape member = it.Value();
+            it.Next();
+            if (!it.More()) {
+                return soleMember(member);
+            }
+        }
+    }
+    return shape;
+}
+
+const TopoDS_Shape& requireShape(const TopoDS_Shape& shape, const char* op) {
+    const bool empty =
+        !shape.IsNull() && shape.ShapeType() == TopAbs_COMPOUND && !TopoDS_Iterator(shape).More();
+    if (shape.IsNull() || empty) {
+        throw std::runtime_error(std::string(op) + ": operation failed, with no result");
+    }
+    return shape;
+}
+
+std::string failureMessage(const char* op, const Standard_Failure& failure) {
+    const char* what = failure.what();
+    return std::string(op) + ": " +
+           (what != nullptr && *what != '\0' ? what : failure.ExceptionType());
+}
+
+const TopoDS_Shape& requireInwardResult(const TopoDS_Shape& result, const TopoDS_Shape& input,
+                                        double depth, const char* op) {
+    if (input.IsNull() || input.ShapeType() != TopAbs_SOLID) {
+        return result;
+    }
+    GProp_GProps before;
+    volumeProperties(input, before);
+    // OCCT grows an inside-out solid where it shrinks a right-way-out one, so the sizes below
+    // tell nothing about it.
+    if (!(before.Mass() > 0.0)) {
+        return result;
+    }
+    const std::string failure = std::string(op) + ": operation failed, ";
+    if (depth > 0.0) {
+        GProp_GProps after;
+        volumeProperties(result, after);
+        // The caller turns a result that is inside out the right way round afterwards.
+        const double left = std::abs(after.Mass());
+        if (!(left > 0.0)) {
+            throw std::runtime_error(failure + "nothing is left of the solid");
+        }
+        // A result that is the input as it was holds the same volume, to the last digits.
+        if (!(before.Mass() - left > 1e-9 * before.Mass())) {
+            throw std::runtime_error(failure + "the solid is too thin for this depth");
+        }
+    }
+    if (!BRepCheck_Analyzer(result).IsValid() && BRepCheck_Analyzer(input).IsValid()) {
+        throw std::runtime_error(failure + "the result is not a valid solid");
+    }
+    return result;
+}
+
+namespace {
+
+bool shellsAt(const TopoDS_Shape& solid, const NCollection_List<TopoDS_Shape>& openFaces,
+              double thickness, double tolerance, GeomAbs_JoinType join) {
+    try {
+        BRepOffsetAPI_MakeThickSolid probe;
+        probe.MakeThickSolidByJoin(solid, openFaces, -thickness, tolerance, BRepOffset_Skin,
+                                   Standard_False, Standard_False, join);
+        probe.Build();
+        return probe.IsDone() && !probe.Shape().IsNull();
+    } catch (const Standard_Failure&) {
+        return false;
+    }
+}
+
+double volumeOf(const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    volumeProperties(shape, props);
+    return std::abs(props.Mass());
+}
+
+using ShapeSet = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+// The region past the plane of an open face, as a prism on that plane, when the solid does not
+// reach into it and no part of the solid but the open faces touches the plane. A null shape
+// otherwise.
+TopoDS_Shape regionPastOpenFace(const TopoDS_Shape& solid, const ShapeSet& solidFaces,
+                                const ShapeSet& solidVertices, const ShapeSet& openVertices,
+                                const TopoDS_Shape& open, const gp_Pnt& middle, double reach,
+                                double size, double tolerance) {
+    if (open.IsNull() || open.ShapeType() != TopAbs_FACE || !solidFaces.Contains(open)) {
+        return TopoDS_Shape();
+    }
+    const BRepAdaptor_Surface surface(TopoDS::Face(open));
+    if (surface.GetType() != GeomAbs_Plane) {
+        return TopoDS_Shape();
+    }
+    const gp_Pln plane = surface.Plane();
+    // A vertex of another face on the plane means that face lies on it, or touches it. The cut
+    // would then take away that face's wall, and leave a shell with a missing cap.
+    for (const TopoDS_Shape& vertex : solidVertices) {
+        if (!openVertices.Contains(vertex) &&
+            plane.Distance(BRep_Tool::Pnt(TopoDS::Vertex(vertex))) <= tolerance) {
+            return TopoDS_Shape();
+        }
+    }
+    const gp_Dir normal = plane.Axis().Direction();
+    const gp_Vec toMiddle(plane.Location(), middle);
+    const gp_Pnt center = middle.Translated(gp_Vec(normal) * -toMiddle.Dot(gp_Vec(normal)));
+    const TopoDS_Face base =
+        BRepBuilderAPI_MakeFace(gp_Pln(center, normal), -reach, reach, -reach, reach).Face();
+    // The open face has the solid behind it. The side the solid does not reach is the one to cut
+    // away.
+    for (const double sense : {1.0, -1.0}) {
+        BRepPrimAPI_MakePrism prism(base, gp_Vec(normal) * (sense * reach));
+        prism.Build();
+        if (!prism.IsDone()) {
+            return TopoDS_Shape();
+        }
+        BRepAlgoAPI_Common reaches(solid, prism.Shape());
+        if (!reaches.IsDone() || reaches.HasErrors()) {
+            return TopoDS_Shape();
+        }
+        if (reaches.Shape().IsNull() || !(volumeOf(reaches.Shape()) > 1e-9 * size)) {
+            return prism.Shape();
+        }
+    }
+    return TopoDS_Shape();
+}
+
+// Where the walls of a shell grow outward, OCCT's thick-solid builder gives up at a concave edge:
+// it throws, or gives back the solid as it was with a result that is not valid. The shell is also
+// the offset of the solid, less the solid, less all that lies past the plane of each open face.
+// That holds when every open face is a flat face of the solid, no part of the solid reaches past
+// its plane, and no other face lies on it. Returns a null shape when it does not hold, and when
+// OCCT fails to build the offset or a cut.
+TopoDS_Shape outwardShellByCut(const TopoDS_Shape& solid,
+                               const NCollection_List<TopoDS_Shape>& openFaces, double distance,
+                               double tolerance, GeomAbs_JoinType join) {
+    try {
+        if (openFaces.IsEmpty()) {
+            return TopoDS_Shape();
+        }
+        Bnd_Box bounds;
+        BRepBndLib::Add(solid, bounds);
+        if (bounds.IsVoid()) {
+            return TopoDS_Shape();
+        }
+        const gp_Pnt lower = bounds.CornerMin();
+        const gp_Pnt upper = bounds.CornerMax();
+        const gp_Pnt middle((lower.X() + upper.X()) / 2, (lower.Y() + upper.Y()) / 2,
+                            (lower.Z() + upper.Z()) / 2);
+        const double reach = lower.Distance(upper) + distance + 1.0;
+        const double size = volumeOf(solid);
+
+        ShapeSet solidFaces;
+        ShapeSet solidVertices;
+        TopExp::MapShapes(solid, TopAbs_FACE, solidFaces);
+        TopExp::MapShapes(solid, TopAbs_VERTEX, solidVertices);
+        ShapeSet openVertices;
+        for (const TopoDS_Shape& open : openFaces) {
+            if (!open.IsNull()) {
+                TopExp::MapShapes(open, TopAbs_VERTEX, openVertices);
+            }
+        }
+        std::vector<TopoDS_Shape> regions;
+        for (const TopoDS_Shape& open : openFaces) {
+            const TopoDS_Shape region =
+                regionPastOpenFace(solid, solidFaces, solidVertices, openVertices, open, middle,
+                                   reach, size, tolerance);
+            if (region.IsNull()) {
+                return TopoDS_Shape();
+            }
+            regions.push_back(region);
+        }
+
+        BRepOffsetAPI_MakeOffsetShape offset;
+        offset.PerformByJoin(solid, distance, tolerance, BRepOffset_Skin, Standard_False,
+                             Standard_False, join);
+        offset.Build();
+        if (!offset.IsDone() || offset.Shape().IsNull()) {
+            return TopoDS_Shape();
+        }
+        BRepAlgoAPI_Cut skin(offset.Shape(), solid);
+        if (!skin.IsDone() || skin.HasErrors()) {
+            return TopoDS_Shape();
+        }
+        TopoDS_Shape shell = skin.Shape();
+        for (const TopoDS_Shape& region : regions) {
+            BRepAlgoAPI_Cut trimmed(shell, region);
+            if (!trimmed.IsDone() || trimmed.HasErrors()) {
+                return TopoDS_Shape();
+            }
+            shell = trimmed.Shape();
+        }
+        shell = soleMember(shell);
+        if (shell.IsNull() || !BRepCheck_Analyzer(shell).IsValid() || !(volumeOf(shell) > 0.0)) {
+            return TopoDS_Shape();
+        }
+        return shell;
+    } catch (const Standard_Failure&) {
+        return TopoDS_Shape();
+    }
+}
+
+} // namespace
+
+void buildThickSolid(BRepOffsetAPI_MakeThickSolid& maker, const TopoDS_Shape& solid,
+                     const NCollection_List<TopoDS_Shape>& openFaces, double thickness,
+                     double tolerance, GeomAbs_JoinType join, const char* op) {
+    std::string cause;
+    try {
+        maker.MakeThickSolidByJoin(solid, openFaces, -thickness, tolerance, BRepOffset_Skin,
+                                   Standard_False, Standard_False, join);
+        maker.Build();
+        if (maker.IsDone()) {
+            return;
+        }
+    } catch (const Standard_Failure& e) {
+        cause = failureMessage(op, e);
+    }
+    // A shell that builds at a hundredth of the depth fails at the full depth for a feature the
+    // walls do not fit in: a wall thinner than the depth, or a convex curve tighter than it.
+    if (thickness > 0.0 && shellsAt(solid, openFaces, thickness * 0.01, tolerance, join)) {
+        throw std::runtime_error(std::string(op) +
+                                 ": operation failed, the depth is too large for this solid");
+    }
+    throw std::runtime_error(cause.empty() ? std::string(op) + ": operation failed" : cause);
+}
+
+TopoDS_Shape thickSolid(const TopoDS_Shape& solid, const NCollection_List<TopoDS_Shape>& openFaces,
+                        double thickness, double tolerance, GeomAbs_JoinType join, const char* op) {
+    const bool outward = thickness < 0.0 && !solid.IsNull() && solid.ShapeType() == TopAbs_SOLID &&
+                         BRepCheck_Analyzer(solid).IsValid();
+    BRepOffsetAPI_MakeThickSolid maker;
+    try {
+        buildThickSolid(maker, solid, openFaces, thickness, tolerance, join, op);
+    } catch (const std::runtime_error&) {
+        const TopoDS_Shape cut =
+            outward ? outwardShellByCut(solid, openFaces, -thickness, tolerance, join)
+                    : TopoDS_Shape();
+        if (cut.IsNull()) {
+            throw;
+        }
+        return cut;
+    }
+    const TopoDS_Shape& result = requireShape(maker.Shape(), op);
+    if (!outward) {
+        return requireInwardResult(result, solid, thickness, op);
+    }
+    if (BRepCheck_Analyzer(result).IsValid()) {
+        return result;
+    }
+    const TopoDS_Shape cut = outwardShellByCut(solid, openFaces, -thickness, tolerance, join);
+    if (cut.IsNull()) {
+        throw std::runtime_error(std::string(op) +
+                                 ": operation failed, the result is not a valid solid");
+    }
+    return cut;
+}
+
+// --- Concave fillet ---
+
+namespace {
+
+using ShapeAncestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
+                                                  TopTools_ShapeMapHasher>;
+
+// The edges that meet one after another, in order, and where an open run starts and ends.
+struct CoveChain {
+    std::vector<TopoDS_Edge> edges;
+    bool closed = false;
+    TopoDS_Vertex start;
+    TopoDS_Vertex end;
+};
+
+// The direction an edge's curve leaves its end at `vertex`, away from the edge.
+gp_Dir outwardTangent(const TopoDS_Edge& edge, const TopoDS_Vertex& vertex,
+                      const std::string& subject) {
+    const BRepAdaptor_Curve curve(edge);
+    const double at = BRep_Tool::Parameter(vertex, edge);
+    gp_Pnt point;
+    gp_Vec along;
+    curve.D1(at, point, along);
+    if (along.Magnitude() <= gp::Resolution()) {
+        throw std::runtime_error(subject + " has no direction where the scoop would end");
+    }
+    if (std::abs(at - curve.FirstParameter()) < std::abs(at - curve.LastParameter())) {
+        along.Reverse();
+    }
+    return gp_Dir(along);
+}
+
+const char* const kCrossesItself =
+    "filletConcave: the scoop would cross itself. The radius is wider than a bend of an edge, "
+    "two parts of the chain lie closer than twice the radius, or an edge is too short for the "
+    "corners at its ends";
+
+// Whether the edge turns a corner inside it, or where it closes: a round tube cannot follow one.
+bool hasCorner(const TopoDS_Edge& edge) {
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.NbIntervals(GeomAbs_C1) > 1) {
+        return true;
+    }
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last, Standard_True);
+    if (!first.IsSame(last)) {
+        return false;
+    }
+    gp_Pnt point;
+    gp_Vec start;
+    gp_Vec end;
+    curve.D1(curve.FirstParameter(), point, start);
+    curve.D1(curve.LastParameter(), point, end);
+    return start.Magnitude() > gp::Resolution() && end.Magnitude() > gp::Resolution() &&
+           start.Angle(end) > 1e-4;
+}
+
+// The largest curvature along the edge, from samples along it.
+double maxCurvature(const TopoDS_Edge& edge) {
+    const BRepAdaptor_Curve curve(edge);
+    BRepLProp_CLProps properties(curve, 2, Precision::Confusion());
+    constexpr int samples = 64;
+    double widest = 0.0;
+    for (int i = 0; i <= samples; ++i) {
+        properties.SetParameter(curve.FirstParameter() +
+                                (curve.LastParameter() - curve.FirstParameter()) * i / samples);
+        if (properties.IsTangentDefined()) {
+            widest = std::max(widest, properties.Curvature());
+        }
+    }
+    return widest;
+}
+
+// Splits the edges into chains. Two edges that meet alone at a vertex are one chain;
+// at a vertex where three or more meet, each edge ends.
+std::vector<CoveChain> coveChains(const std::vector<TopoDS_Edge>& edges) {
+    std::vector<std::pair<TopoDS_Vertex, TopoDS_Vertex>> ends(edges.size());
+    std::unordered_map<TopoDS_Shape, std::vector<size_t>, TopTools_ShapeMapHasher,
+                       TopTools_ShapeMapHasher>
+        meeting;
+    for (size_t i = 0; i < edges.size(); ++i) {
+        TopExp::Vertices(edges[i], ends[i].first, ends[i].second, Standard_True);
+        if (!ends[i].first.IsSame(ends[i].second)) {
+            meeting[ends[i].first].push_back(i);
+            meeting[ends[i].second].push_back(i);
+        }
+    }
+    const auto joined = [&](const TopoDS_Vertex& vertex) {
+        const auto found = meeting.find(vertex);
+        return found != meeting.end() && found->second.size() == 2;
+    };
+    const auto other = [&](size_t edge, const TopoDS_Vertex& vertex) {
+        const auto& pair = meeting.at(vertex);
+        return pair[0] == edge ? pair[1] : pair[0];
+    };
+
+    std::vector<CoveChain> chains;
+    std::vector<bool> used(edges.size(), false);
+    // Walks on from `edge`, which is entered at `entry`.
+    const auto walk = [&](size_t edge, TopoDS_Vertex entry, bool loop) {
+        CoveChain chain;
+        chain.start = entry;
+        while (true) {
+            used[edge] = true;
+            chain.edges.push_back(ends[edge].first.IsSame(entry)
+                                      ? edges[edge]
+                                      : TopoDS::Edge(edges[edge].Reversed()));
+            const TopoDS_Vertex exit =
+                ends[edge].first.IsSame(entry) ? ends[edge].second : ends[edge].first;
+            if (!joined(exit)) {
+                chain.end = exit;
+                break;
+            }
+            const size_t next = other(edge, exit);
+            if (used[next]) {
+                chain.closed = loop;
+                chain.end = exit;
+                break;
+            }
+            edge = next;
+            entry = exit;
+        }
+        chain.closed = chain.closed || chain.start.IsSame(chain.end);
+        return chain;
+    };
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (!used[i] && ends[i].first.IsSame(ends[i].second)) {
+            used[i] = true;
+            CoveChain chain;
+            chain.edges.push_back(edges[i]);
+            chain.closed = true;
+            chains.push_back(chain);
+        }
+    }
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (used[i]) {
+            continue;
+        }
+        for (const TopoDS_Vertex& vertex : {ends[i].first, ends[i].second}) {
+            if (!joined(vertex)) {
+                chains.push_back(walk(i, vertex, false));
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (!used[i]) {
+            chains.push_back(walk(i, ends[i].first, true));
+        }
+    }
+    return chains;
+}
+
+// How far a face may lean away from square to the edge, as the cosine of the angle between its
+// normal and the edge, and still end a scoop. Below it the scoop would run on for over 20 radii.
+constexpr double kMinEndAlignment = 0.05;
+
+// The flat face that a scoop ending at `vertex` runs on to, or none: the one face at the
+// vertex that is not beside the edge, if the edge meets it at a slant.
+bool coveEndFace(const ShapeAncestors& edgeFaces, const ShapeAncestors& vertexFaces,
+                 const TopoDS_Edge& edge, const TopoDS_Vertex& vertex, const gp_Dir& outward,
+                 TopoDS_Face& face, double& alignment) {
+    if (!edgeFaces.Contains(edge) || !vertexFaces.Contains(vertex)) {
+        return false;
+    }
+    TopoDS_Face found;
+    for (const TopoDS_Shape& face : vertexFaces.FindFromKey(vertex)) {
+        bool beside = false;
+        for (const TopoDS_Shape& next : edgeFaces.FindFromKey(edge)) {
+            beside = beside || face.IsSame(next);
+        }
+        if (beside) {
+            continue;
+        }
+        if (!found.IsNull() && !found.IsSame(face)) {
+            return false;
+        }
+        found = TopoDS::Face(face);
+    }
+    if (found.IsNull()) {
+        return false;
+    }
+    const BRepAdaptor_Surface surface(found);
+    if (surface.GetType() != GeomAbs_Plane) {
+        return false;
+    }
+    gp_Dir normal = surface.Plane().Axis().Direction();
+    if (found.Orientation() == TopAbs_REVERSED) {
+        normal.Reverse();
+    }
+    // The edge runs into the face from inside the solid when the face looks along the edge's way
+    // out. A face that looks back at the edge is a wall that rises from its end, with solid past
+    // it, and one within a few degrees of the edge is no end to it. Both leave a square end.
+    alignment = normal.Dot(outward);
+    if (alignment < kMinEndAlignment) {
+        return false;
+    }
+    face = found;
+    return true;
+}
+
+} // namespace
+
+TopoDS_Shape coveEdges(const TopoDS_Shape& given, const std::vector<TopoDS_Shape>& selected,
+                       double radius) {
+    const TopoDS_Shape source = soleMember(given);
+    if (source.IsNull() || source.ShapeType() != TopAbs_SOLID) {
+        throw std::runtime_error("filletConcave: the shape must be a solid");
+    }
+    if (!(radius > 0.0) || !std::isfinite(radius)) {
+        throw std::runtime_error("filletConcave: the radius must be a positive number");
+    }
+    if (radius <= Precision::Confusion()) {
+        throw std::runtime_error("filletConcave: the radius is too small");
+    }
+    if (radius > std::numeric_limits<double>::max() / 64.0) {
+        throw std::runtime_error("filletConcave: the radius is too large");
+    }
+    if (selected.empty()) {
+        throw std::runtime_error("filletConcave: no edges");
+    }
+    // The sweep takes its spine from the solid's own edges and writes tolerances into them.
+    BRepBuilderAPI_Copy copier(source);
+    const TopoDS_Shape solid = copier.Shape();
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> sourceEdges;
+    TopExp::MapShapes(source, TopAbs_EDGE, sourceEdges);
+    ShapeAncestors edgeFaces;
+    ShapeAncestors vertexFaces;
+    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, edgeFaces);
+    TopExp::MapShapesAndAncestors(solid, TopAbs_VERTEX, TopAbs_FACE, vertexFaces);
+
+    std::vector<TopoDS_Edge> edges;
+    for (size_t i = 0; i < selected.size(); ++i) {
+        const std::string subject = "filletConcave: edge " + std::to_string(i);
+        if (selected[i].IsNull() || selected[i].ShapeType() != TopAbs_EDGE) {
+            throw std::runtime_error(subject + " is not an edge");
+        }
+        if (!sourceEdges.Contains(selected[i])) {
+            throw std::runtime_error(subject + " is not an edge of the solid");
+        }
+        const TopoDS_Shape copied = copier.ModifiedShape(selected[i]);
+        if (copied.IsNull() || copied.ShapeType() != TopAbs_EDGE || !edgeFaces.Contains(copied)) {
+            throw std::runtime_error(subject + " is not an edge of the solid");
+        }
+        const TopoDS_Edge edge = TopoDS::Edge(copied);
+        double first = 0.0;
+        double last = 0.0;
+        if (BRep_Tool::Degenerated(edge) || BRep_Tool::Curve(edge, first, last).IsNull()) {
+            throw std::runtime_error(subject + " is degenerate");
+        }
+        if (hasCorner(edge)) {
+            throw std::runtime_error(subject +
+                                     " has a corner inside it. Split it at the corner first");
+        }
+        std::vector<TopoDS_Shape> faces;
+        for (const TopoDS_Shape& face : edgeFaces.FindFromKey(edge)) {
+            if (std::none_of(faces.begin(), faces.end(),
+                             [&](const TopoDS_Shape& known) { return known.IsSame(face); })) {
+                faces.push_back(face);
+            }
+        }
+        if (faces.size() != 2) {
+            throw std::runtime_error(subject + " does not lie between two faces");
+        }
+        if (std::none_of(edges.begin(), edges.end(),
+                         [&](const TopoDS_Edge& known) { return known.IsSame(edge); })) {
+            edges.push_back(edge);
+        }
+    }
+
+    // The scoop of an open end may run on past it, and is cut back to the face it meets.
+    NCollection_List<TopoDS_Shape> tools;
+    for (const CoveChain& chain : coveChains(edges)) {
+        const std::string subject = "filletConcave: an edge";
+        std::vector<TopoDS_Edge> path = chain.edges;
+        for (const TopoDS_Edge& edge : path) {
+            // A circle wider than a bend of the path sweeps a tube that folds through itself.
+            if (maxCurvature(edge) * radius >= 1.0) {
+                throw std::runtime_error(kCrossesItself);
+            }
+        }
+        // The cylinders that carry the scoop on past an end, and the plane each one stops at.
+        std::vector<TopoDS_Shape> runOns;
+        if (!chain.closed) {
+            const TopoDS_Vertex vertices[2] = {chain.start, chain.end};
+            const TopoDS_Edge ending[2] = {chain.edges.front(), chain.edges.back()};
+            for (int side = 0; side < 2; ++side) {
+                const gp_Dir outward = outwardTangent(ending[side], vertices[side], subject);
+                TopoDS_Face endFace;
+                double alignment = 0.0;
+                if (coveEndFace(edgeFaces, vertexFaces, ending[side], vertices[side], outward,
+                                endFace, alignment)) {
+                    // The rim of the circle meets the face `radius * tan(angle)` past the vertex
+                    // at the farthest, where the angle lies between the face's normal and the
+                    // edge. The length is that, and a margin.
+                    const double tilt =
+                        std::sqrt(std::max(0.0, 1.0 - alignment * alignment)) / alignment;
+                    const double reach = radius * (1.0 + 1.25 * tilt);
+                    // The run-on is the part of the cylinder that lies behind the end face, within
+                    // the outline of the face: the face swept back along the edge.
+                    const gp_Ax2 axis(BRep_Tool::Pnt(vertices[side]), outward);
+                    TopoDS_Shape behind =
+                        BRepPrimAPI_MakePrism(TopoDS::Face(BRepBuilderAPI_Copy(endFace).Shape()),
+                                              gp_Vec(outward.Reversed().XYZ() * reach))
+                            .Shape();
+                    GProp_GProps behindVolume;
+                    BRepGProp::VolumeProperties(behind, behindVolume);
+                    if (behindVolume.Mass() < 0.0) {
+                        behind.Reverse();
+                    }
+                    BRepAlgoAPI_Common clipped(
+                        BRepPrimAPI_MakeCylinder(axis, radius, reach).Shape(), behind);
+                    if (!clipped.IsDone() || clipped.HasErrors()) {
+                        throw std::runtime_error(
+                            "filletConcave: could not cut a scoop to its end face");
+                    }
+                    if (TopExp_Explorer(clipped.Shape(), TopAbs_SOLID).More()) {
+                        runOns.push_back(clipped.Shape());
+                    }
+                }
+            }
+        }
+        TopoDS_Vertex pathStart;
+        TopoDS_Vertex pathNext;
+        TopExp::Vertices(path.front(), pathStart, pathNext, Standard_True);
+        const gp_Pnt origin = BRep_Tool::Pnt(pathStart);
+        const gp_Dir heading = outwardTangent(path.front(), pathStart, subject).Reversed();
+        BRepBuilderAPI_MakeWire spine;
+        for (const TopoDS_Edge& edge : path) {
+            spine.Add(edge);
+        }
+        if (!spine.IsDone()) {
+            throw std::runtime_error("filletConcave: the edges do not make one chain");
+        }
+        BRepBuilderAPI_MakeEdge circle(gp_Circ(gp_Ax2(origin, heading), radius));
+        BRepOffsetAPI_MakePipeShell sweep(spine.Wire());
+        sweep.SetTransitionMode(BRepBuilderAPI_RightCorner);
+        sweep.Add(BRepBuilderAPI_MakeWire(circle.Edge()).Wire());
+        sweep.Build();
+        if (!sweep.IsDone() || !sweep.MakeSolid()) {
+            throw std::runtime_error("filletConcave: could not sweep a circle along the edges");
+        }
+        // The circle may face against the way the wire runs, which turns the tool inside out.
+        TopoDS_Shape tool = sweep.Shape();
+        GProp_GProps measure;
+        BRepGProp::VolumeProperties(tool, measure);
+        if (measure.Mass() < 0.0) {
+            tool.Reverse();
+        }
+        // Where the radius is wider than a curve, or two parts of the chain lie closer than two
+        // radii, the tube crosses itself and the cut has no well-defined inside.
+        BOPAlgo_ArgumentAnalyzer analyzer;
+        analyzer.SetShape1(tool);
+        analyzer.ArgumentTypeMode() = false;
+        analyzer.SmallEdgeMode() = false;
+        analyzer.RebuildFaceMode() = false;
+        analyzer.TangentMode() = false;
+        analyzer.ContinuityMode() = false;
+        analyzer.CurveOnSurfaceMode() = false;
+        analyzer.SelfInterMode() = true;
+        analyzer.Perform();
+        if (analyzer.HasFaulty()) {
+            throw std::runtime_error(kCrossesItself);
+        }
+        tools.Append(tool);
+        for (const TopoDS_Shape& runOn : runOns) {
+            tools.Append(runOn);
+        }
+    }
+
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(solid);
+    BRepAlgoAPI_Cut cutter;
+    cutter.SetArguments(arguments);
+    cutter.SetTools(tools);
+    cutter.SetRunParallel(true);
+    cutter.Build();
+    if (!cutter.IsDone() || cutter.HasErrors() || cutter.Shape().IsNull()) {
+        throw std::runtime_error("filletConcave: operation failed");
+    }
+    // Every selected edge has solid within `radius` of it, so a cut that removes nothing is wrong.
+    // A cut that touched the solid changes its faces, whatever the size of the scoop.
+    GProp_GProps before;
+    GProp_GProps after;
+    BRepGProp::VolumeProperties(solid, before);
+    BRepGProp::VolumeProperties(cutter.Shape(), after);
+    if (!(cutter.HasModified() || cutter.HasDeleted()) || !(after.Mass() < before.Mass())) {
+        throw std::runtime_error("filletConcave: the scoop removed nothing");
+    }
+    return cutter.Shape();
 }
 
 // --- STL import ---
@@ -521,6 +1579,220 @@ class SharedCopy final : public BRepBuilderAPI_ModifyShape {
 };
 
 } // namespace
+
+namespace {
+
+// Replaces an edge's curve by a line when the curve is one in all but type: a
+// Bezier or BSpline of degree 1 with two poles, as a ruled loft gives each
+// straight edge it makes. OCCT picks its exact line solutions by curve type, so
+// such an edge sends every intersection down the general numeric path.
+class StraightEdgeModification final : public BRepTools_Modification {
+  public:
+    bool NewSurface(const TopoDS_Face&, Handle(Geom_Surface) &, TopLoc_Location&, double&, bool&,
+                    bool&) override {
+        return false;
+    }
+
+    bool NewCurve(const TopoDS_Edge& edge, Handle(Geom_Curve) & curve, TopLoc_Location& location,
+                  double& tolerance) override {
+        Span span;
+        if (!spanOf(edge, span))
+            return false;
+        double first = 0, last = 0;
+        BRep_Tool::Curve(edge, location, first, last);
+        curve = new Geom_Line(span.origin, span.direction);
+        tolerance = BRep_Tool::Tolerance(edge);
+        return true;
+    }
+
+    bool NewPoint(const TopoDS_Vertex&, gp_Pnt&, double&) override {
+        return false;
+    }
+
+    bool NewCurve2d(const TopoDS_Edge& edge, const TopoDS_Face& face, const TopoDS_Edge&,
+                    const TopoDS_Face&, Handle(Geom2d_Curve) & curve, double& tolerance) override {
+        Span span;
+        if (!spanOf(edge, span))
+            return false;
+        double first = 0, last = 0;
+        Handle(Geom2d_Curve) old = BRep_Tool::CurveOnSurface(edge, face, first, last);
+        if (old.IsNull())
+            return false;
+        tolerance = BRep_Tool::Tolerance(edge);
+        const double newFirst = span.map(first);
+        const double newLast = span.map(last);
+        const gp_Pnt2d start = old->Value(first);
+        const gp_Pnt2d end = old->Value(last);
+        const double reach = start.Distance(end);
+        if (isLinear(old) && reach > gp::Resolution()) {
+            const gp_Dir2d direction(gp_Vec2d(start, end));
+            if (std::abs(reach - (newLast - newFirst)) <= Precision::PConfusion()) {
+                const gp_Pnt2d origin = start.Translated(gp_Vec2d(direction) * -newFirst);
+                curve = new Geom2d_Line(origin, direction);
+                return true;
+            }
+            NCollection_Array1<gp_Pnt2d> poles(1, 2);
+            poles(1) = start;
+            poles(2) = end;
+            NCollection_Array1<double> knots(1, 2);
+            knots(1) = newFirst;
+            knots(2) = newLast;
+            NCollection_Array1<int> multiplicities(1, 2);
+            multiplicities.Init(2);
+            curve = new Geom2d_BSplineCurve(poles, knots, multiplicities, 1);
+            return true;
+        }
+        Handle(Geom2d_BSplineCurve) spline = Geom2dConvert::CurveToBSplineCurve(
+            new Geom2d_TrimmedCurve(old, first, last), Convert_QuasiAngular);
+        NCollection_Array1<double> knots(spline->Knots());
+        for (int i = knots.Lower(); i <= knots.Upper(); ++i)
+            knots(i) = span.map(knots(i));
+        spline->SetKnots(knots);
+        curve = spline;
+        return true;
+    }
+
+    bool NewParameter(const TopoDS_Vertex& vertex, const TopoDS_Edge& edge, double& parameter,
+                      double& tolerance) override {
+        Span span;
+        if (!spanOf(edge, span))
+            return false;
+        parameter = span.map(BRep_Tool::Parameter(vertex, edge));
+        tolerance = BRep_Tool::Tolerance(vertex);
+        return true;
+    }
+
+    GeomAbs_Shape Continuity(const TopoDS_Edge& edge, const TopoDS_Face& face1,
+                             const TopoDS_Face& face2, const TopoDS_Edge&, const TopoDS_Face&,
+                             const TopoDS_Face&) override {
+        return BRep_Tool::Continuity(edge, face1, face2);
+    }
+
+    static bool applies(const TopoDS_Edge& edge) {
+        Span span;
+        return spanOf(edge, span);
+    }
+
+  private:
+    // The line of an edge's curve, in the curve's own frame, and the map from the
+    // curve's parameter to the line's, which is a length.
+    struct Span {
+        gp_Pnt origin;
+        gp_Dir direction;
+        double start = 0;
+        double scale = 1;
+        double map(double parameter) const {
+            return (parameter - start) * scale;
+        }
+    };
+
+    static bool spanOf(const TopoDS_Edge& edge, Span& span) {
+        if (BRep_Tool::Degenerated(edge))
+            return false;
+        TopLoc_Location location;
+        double first = 0, last = 0;
+        Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, location, first, last);
+        while (!curve.IsNull() && curve->IsKind(STANDARD_TYPE(Geom_TrimmedCurve)))
+            curve = occ::down_cast<Geom_TrimmedCurve>(curve)->BasisCurve();
+        if (curve.IsNull())
+            return false;
+        gp_Pnt from, to;
+        if (Handle(Geom_BezierCurve) bezier = occ::down_cast<Geom_BezierCurve>(curve)) {
+            if (bezier->NbPoles() != 2 || bezier->IsRational())
+                return false;
+            from = bezier->Pole(1);
+            to = bezier->Pole(2);
+        } else if (Handle(Geom_BSplineCurve) spline = occ::down_cast<Geom_BSplineCurve>(curve)) {
+            if (spline->NbPoles() != 2 || spline->Degree() != 1 || spline->IsRational())
+                return false;
+            from = spline->Pole(1);
+            to = spline->Pole(2);
+        } else {
+            return false;
+        }
+        const double length = from.Distance(to);
+        const double width = curve->LastParameter() - curve->FirstParameter();
+        if (length <= Precision::Confusion() || width <= Precision::PConfusion())
+            return false;
+        span.origin = from;
+        span.direction = gp_Dir(gp_Vec(from, to));
+        span.start = curve->FirstParameter();
+        span.scale = length / width;
+        return true;
+    }
+
+    static bool isLinear(Handle(Geom2d_Curve) curve) {
+        while (curve->IsKind(STANDARD_TYPE(Geom2d_TrimmedCurve)))
+            curve = occ::down_cast<Geom2d_TrimmedCurve>(curve)->BasisCurve();
+        if (curve->IsKind(STANDARD_TYPE(Geom2d_Line)))
+            return true;
+        if (Handle(Geom2d_BezierCurve) bezier = occ::down_cast<Geom2d_BezierCurve>(curve))
+            return bezier->NbPoles() == 2 && !bezier->IsRational();
+        if (Handle(Geom2d_BSplineCurve) spline = occ::down_cast<Geom2d_BSplineCurve>(curve))
+            return spline->NbPoles() == 2 && spline->Degree() == 1 && !spline->IsRational();
+        return false;
+    }
+};
+
+} // namespace
+
+static bool hasStraightSplineEdge(const TopoDS_Shape& shape) {
+    for (TopExp_Explorer ex(shape, TopAbs_EDGE); ex.More(); ex.Next()) {
+        if (StraightEdgeModification::applies(TopoDS::Edge(ex.Current())))
+            return true;
+    }
+    return false;
+}
+
+TopoDS_Shape straightenEdges(const TopoDS_Shape& shape) {
+    if (!hasStraightSplineEdge(shape))
+        return shape;
+    BRepTools_Modifier modifier(shape, new StraightEdgeModification());
+    return modifier.IsDone() ? modifier.ModifiedShape(shape) : shape;
+}
+
+StraightenedLoft::StraightenedLoft(BRepOffsetAPI_ThruSections& loft) : loft_(loft) {
+    const TopoDS_Shape& lofted = loft.Shape();
+    myShape = lofted;
+    if (hasStraightSplineEdge(lofted)) {
+        modifier_ = std::make_unique<BRepTools_Modifier>(lofted, new StraightEdgeModification());
+        if (modifier_->IsDone()) {
+            TopExp::MapShapes(lofted, lofted_);
+            myShape = modifier_->ModifiedShape(lofted);
+        } else {
+            modifier_.reset();
+        }
+    }
+    first_ = image(loft.FirstShape());
+    last_ = image(loft.LastShape());
+    Done();
+}
+
+TopoDS_Shape StraightenedLoft::image(const TopoDS_Shape& shape) const {
+    if (!modifier_ || shape.IsNull() || !lofted_.Contains(shape))
+        return shape;
+    return modifier_->ModifiedShape(shape);
+}
+
+const NCollection_List<TopoDS_Shape>&
+StraightenedLoft::images(const NCollection_List<TopoDS_Shape>& shapes) {
+    myGenerated.Clear();
+    for (const TopoDS_Shape& shape : shapes)
+        myGenerated.Append(image(shape));
+    return myGenerated;
+}
+
+const NCollection_List<TopoDS_Shape>& StraightenedLoft::Generated(const TopoDS_Shape& shape) {
+    return images(loft_.Generated(shape));
+}
+
+const NCollection_List<TopoDS_Shape>& StraightenedLoft::Modified(const TopoDS_Shape& shape) {
+    return images(loft_.Modified(shape));
+}
+
+bool StraightenedLoft::IsDeleted(const TopoDS_Shape& shape) {
+    return loft_.IsDeleted(shape);
+}
 
 TopoDS_Shape unifyCopy(const TopoDS_Shape& shape, const UnifyOptions& options,
                        Handle(BRepTools_History) * history) {
@@ -1144,8 +2416,8 @@ ShapeProcess::OperationsFlags stepShapeProcessFlags() {
 // Per-call writer parameters, so neither the unit nor the schema touches the
 // process-wide "write.step.unit" and "write.step.schema" statics: each writer
 // gets a fresh model that carries them, and the header's FILE_SCHEMA is read
-// from it. Geometry stays in millimeters (the cascade unit); the writer scales
-// it into the unit.
+// from it. The writer scales geometry into that unit from millimeters (the cascade
+// unit), or for an XCAF document from the unit the document declares.
 DESTEP_Parameters stepParameters(const StepWriteOptions& options) {
     DESTEP_Parameters params;
     params.InitFromStatic();
@@ -1185,6 +2457,86 @@ std::string writeStep(const Handle(TDocStd_Document) & doc, const StepWriteOptio
     return oss.str();
 }
 
+// --- glTF export ---
+
+namespace {
+
+RWMesh_NameFormat gltfNameFormat(const std::string& name, const char* op) {
+    const std::string key = lowercase(name);
+    static const std::pair<const char*, RWMesh_NameFormat> kFormats[] = {
+        {"empty", RWMesh_NameFormat_Empty},
+        {"product", RWMesh_NameFormat_Product},
+        {"instance", RWMesh_NameFormat_Instance},
+        {"instanceorproduct", RWMesh_NameFormat_InstanceOrProduct},
+        {"productorinstance", RWMesh_NameFormat_ProductOrInstance},
+        {"productandinstance", RWMesh_NameFormat_ProductAndInstance},
+        {"productandinstanceandocaf", RWMesh_NameFormat_ProductAndInstanceAndOcaf},
+    };
+    for (const auto& format : kFormats) {
+        if (key == format.first) {
+            return format.second;
+        }
+    }
+    throw std::runtime_error(std::string(op) + ": unknown glTF name format '" + name +
+                             "' (expected empty, product, instance, instanceOrProduct, "
+                             "productOrInstance, productAndInstance or productAndInstanceAndOcaf)");
+}
+
+} // namespace
+
+GltfWriteOptions gltfWriteOptions(const std::string& unit, const std::string& nodeNameFormat,
+                                  const std::string& meshNameFormat, bool forceUVExport,
+                                  const char* op) {
+    GltfWriteOptions options;
+    if (!unit.empty()) {
+        options.unit = stepLengthUnit(unit, op);
+    }
+    if (!nodeNameFormat.empty()) {
+        options.nodeNameFormat = gltfNameFormat(nodeNameFormat, op);
+    }
+    if (!meshNameFormat.empty()) {
+        options.meshNameFormat = gltfNameFormat(meshNameFormat, op);
+    }
+    options.forceUVExport = forceUVExport;
+    return options;
+}
+
+std::string writeGlb(const Handle(TDocStd_Document) & doc, double linDeflection,
+                     double angDeflection, const GltfWriteOptions& options, const char* op) {
+    Handle(XCAFDoc_ShapeTool) shapeTool = XCAFDoc_DocumentTool::ShapeTool(doc->Main());
+    NCollection_Sequence<TDF_Label> labels;
+    shapeTool->GetFreeShapes(labels);
+    for (int i = 1; i <= labels.Length(); ++i) {
+        TopoDS_Shape shape;
+        if (shapeTool->GetShape(labels.Value(i), shape)) {
+            BRepMesh_IncrementalMesh mesh(shape, linDeflection, Standard_False, angDeflection,
+                                          Standard_True);
+        }
+    }
+
+    NCollection_IndexedDataMap<TCollection_AsciiString, TCollection_AsciiString> fileInfo;
+    return writeToMemory(".glb", [&](const TCollection_AsciiString& url) {
+        Handle(RWGltf_CafWriter) writer = new RWGltf_CafWriter(url, Standard_True);
+        writer->SetTransformationFormat(RWGltf_WriterTrsfFormat_Compact);
+        if (options.unit) {
+            // Perform converts from the unit the document declares into this one, which
+            // the converter takes as its size in meters.
+            writer->ChangeCoordinateSystemConverter().SetOutputLengthUnit(
+                UnitsMethods::GetLengthUnitScale(*options.unit, UnitsMethods_LengthUnit_Meter));
+        }
+        if (options.nodeNameFormat) {
+            writer->SetNodeNameFormat(*options.nodeNameFormat);
+        }
+        if (options.meshNameFormat) {
+            writer->SetMeshNameFormat(*options.meshNameFormat);
+        }
+        writer->SetForcedUVExport(options.forceUVExport);
+        if (!writer->Perform(doc, fileInfo, Message_ProgressRange())) {
+            throw std::runtime_error(std::string(op) + ": write failed");
+        }
+    });
+}
+
 int OcctKernel::registerLabel(XCAFDocRecord& record, const TDF_Label& label) {
     auto known = record.labelIds.find(label);
     if (known != record.labelIds.end()) {
@@ -1194,6 +2546,140 @@ int OcctKernel::registerLabel(XCAFDocRecord& record, const TDF_Label& label) {
     record.labelRegistry[facadeId] = label;
     record.labelIds.emplace(label, facadeId);
     return facadeId;
+}
+
+void OcctKernel::movePartGeometry(XCAFDocRecord& record, const TDF_Label& part,
+                                  const TopoDS_Shape& own) {
+    const Handle(XCAFDoc_ShapeTool) shapeTool = XCAFDoc_DocumentTool::ShapeTool(record.doc->Main());
+    const Handle(XCAFDoc_ColorTool) colorTool = XCAFDoc_DocumentTool::ColorTool(record.doc->Main());
+    const TDF_Label prototype = shapeTool->NewShape();
+    shapeTool->SetShape(prototype, own);
+    const auto copyColors = [&](const TDF_Label& from, const TDF_Label& to) {
+        Quantity_Color color;
+        for (const XCAFDoc_ColorType type :
+             {XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorCurv}) {
+            if (colorTool->GetColor(from, type, color)) {
+                colorTool->SetColor(to, color, type);
+            }
+        }
+    };
+    copyColors(part, prototype);
+    // Sub-shape labels live under the part; re-register them under the new
+    // prototype so their names, colors and facade tags follow the geometry.
+    NCollection_Sequence<TDF_Label> subs;
+    XCAFDoc_ShapeTool::GetSubShapes(part, subs);
+    for (int i = 1; i <= subs.Length(); ++i) {
+        TDF_Label oldSub = subs.Value(i);
+        TopoDS_Shape subShape;
+        TDF_Label newSub;
+        if (!XCAFDoc_ShapeTool::GetShape(oldSub, subShape) ||
+            !shapeTool->AddSubShape(prototype, subShape, newSub) || newSub.IsNull()) {
+            continue;
+        }
+        Handle(TDataStd_Name) subName;
+        if (oldSub.FindAttribute(TDataStd_Name::GetID(), subName)) {
+            TDataStd_Name::Set(newSub, subName->Get());
+        }
+        copyColors(oldSub, newSub);
+        const auto known = record.labelIds.find(oldSub);
+        if (known != record.labelIds.end()) {
+            const int tagId = known->second;
+            record.labelIds.erase(known);
+            record.labelIds.emplace(newSub, tagId);
+            record.labelRegistry[tagId] = newSub;
+        }
+        oldSub.ForgetAllAttributes();
+    }
+    const TDF_Label ownComponent = shapeTool->AddComponent(part, prototype, TopLoc_Location());
+    Handle(TDataStd_Name) name;
+    if (part.FindAttribute(TDataStd_Name::GetID(), name)) {
+        TDataStd_Name::Set(prototype, name->Get());
+        TDataStd_Name::Set(ownComponent, name->Get());
+    }
+    // The part still stores its old geometry, so a following AddShape would find the
+    // part for it and add it to itself. Store the compound now, the way UpdateAssemblies
+    // does: SetShape would also walk every sub-shape again.
+    TopoDS_Compound assembled;
+    BRep_Builder builder;
+    builder.MakeCompound(assembled);
+    builder.Add(assembled, own);
+    TNaming_Builder naming(part);
+    naming.Generated(assembled);
+    xcafMarkStale(record.staleAssemblies, part);
+}
+
+// --- TopologyIndex implementation ---
+
+TopAbs_ShapeEnum parseShapeType(const std::string& name) {
+    static const std::pair<const char*, TopAbs_ShapeEnum> kKinds[] = {
+        {"vertex", TopAbs_VERTEX},       {"edge", TopAbs_EDGE},         {"wire", TopAbs_WIRE},
+        {"face", TopAbs_FACE},           {"shell", TopAbs_SHELL},       {"solid", TopAbs_SOLID},
+        {"compsolid", TopAbs_COMPSOLID}, {"compound", TopAbs_COMPOUND},
+    };
+    for (const auto& [key, kind] : kKinds) {
+        if (name == key) {
+            return kind;
+        }
+    }
+    throw std::runtime_error("Unknown shape type: " + name);
+}
+
+const TopologyIndex::Map& TopologyIndex::of(TopAbs_ShapeEnum kind) {
+    std::unique_ptr<Map>& held = maps_[static_cast<size_t>(kind)];
+    if (!held) {
+        // Filled before it is kept, so a throw partway leaves nothing behind for a
+        // later call to read as the whole list.
+        auto map = std::make_unique<Map>();
+        TopExp::MapShapes(shape_, kind, *map);
+        held = std::move(map);
+    }
+    return *held;
+}
+
+int TopologyIndex::positionOf(const TopoDS_Shape& s) {
+    return s.IsNull() ? -1 : of(s.ShapeType()).FindIndex(s) - 1;
+}
+
+const TopologyIndex::Ancestors& TopologyIndex::ancestors(TopAbs_ShapeEnum sub,
+                                                         TopAbs_ShapeEnum ancestor) {
+    const int key = static_cast<int>(sub) * TopAbs_SHAPE + static_cast<int>(ancestor);
+    auto held = ancestors_.find(key);
+    if (held != ancestors_.end()) {
+        return *held->second;
+    }
+    const Map& subs = of(sub);
+    const Map& holders = of(ancestor);
+    // An explorer visits a sub-shape once per occurrence (a seam edge twice in its face),
+    // so each remembers the last holder that named it. Holders are walked in position
+    // order, so each sub-shape's holders come out ascending.
+    std::vector<std::pair<int, int>> heldBy;
+    std::vector<int> counts(static_cast<size_t>(subs.Extent()), 0);
+    std::vector<int> lastHolder(static_cast<size_t>(subs.Extent()), -1);
+    for (int a = 0; a < holders.Extent(); a++) {
+        for (TopExp_Explorer ex(holders.FindKey(a + 1), sub); ex.More(); ex.Next()) {
+            const int at = subs.FindIndex(ex.Current()) - 1;
+            if (at < 0) {
+                throw std::runtime_error(
+                    "a sub-shape's holder holds a sub-shape its shape does not");
+            }
+            if (lastHolder[static_cast<size_t>(at)] != a) {
+                lastHolder[static_cast<size_t>(at)] = a;
+                heldBy.emplace_back(at, a);
+                counts[static_cast<size_t>(at)]++;
+            }
+        }
+    }
+    auto built = std::make_unique<Ancestors>();
+    built->offsets.assign(static_cast<size_t>(subs.Extent()) + 1, 0);
+    for (size_t i = 0; i < counts.size(); i++) {
+        built->offsets[i + 1] = built->offsets[i] + counts[i];
+    }
+    built->values.resize(heldBy.size());
+    std::vector<int> next(built->offsets.begin(), built->offsets.end() - 1);
+    for (const auto& [at, a] : heldBy) {
+        built->values[static_cast<size_t>(next[static_cast<size_t>(at)]++)] = a;
+    }
+    return *ancestors_.emplace(key, std::move(built)).first->second;
 }
 
 // --- OcctKernel implementation ---
@@ -1208,7 +2694,7 @@ OcctKernel::~OcctKernel() {
 
 uint32_t OcctKernel::store(const TopoDS_Shape& shape) {
     uint32_t id = nextId_++;
-    arena_.emplace(id, shape);
+    arena_.emplace(id, ArenaEntry{shape, nullptr});
     return id;
 }
 
@@ -1241,12 +2727,33 @@ std::vector<uint32_t> OcctKernel::BatchScope::take() {
     return taken;
 }
 
-const TopoDS_Shape& OcctKernel::get(uint32_t id) const {
-    auto it = arena_.find(id);
-    if (it == arena_.end()) {
+namespace {
+
+template <class Arena> auto& arenaEntry(Arena& arena, uint32_t id) {
+    auto it = arena.find(id);
+    if (it == arena.end()) {
         throw std::runtime_error("Invalid shape ID: " + std::to_string(id));
     }
     return it->second;
+}
+
+} // namespace
+
+const TopoDS_Shape& OcctKernel::get(uint32_t id) const {
+    return arenaEntry(arena_, id).shape;
+}
+
+TopologyIndex& OcctKernel::keptTopology(uint32_t id) {
+    auto& entry = arenaEntry(arena_, id);
+    if (!entry.topology) {
+        entry.topology = std::make_unique<TopologyIndex>(entry.shape);
+    }
+    return *entry.topology;
+}
+
+TopologyIndex& OcctKernel::topologyFor(uint32_t id, TopologyIndex& scratch) {
+    const auto& kept = arenaEntry(arena_, id).topology;
+    return kept ? *kept : scratch;
 }
 
 // A profile face whose normal opposes the sweep direction yields an inside-out
@@ -1280,8 +2787,11 @@ TopoDS_Shape OcctKernel::normalizeSolidOrientation(const TopoDS_Shape& shape) {
 
 // Shared mesh builder for tessellate() and tessellateRelative(). `relative`
 // selects per-edge size-relative deflection vs. absolute.
-MeshData OcctKernel::buildMeshData(const TopoDS_Shape& shape, double linearDeflection,
-                                   double angularDeflection, bool relative) {
+MeshData OcctKernel::buildMeshData(uint32_t id, double linearDeflection, double angularDeflection,
+                                   bool relative) {
+    const TopoDS_Shape& shape = get(id);
+    TopologyIndex scratch(shape);
+    TopologyIndex& index = topologyFor(id, scratch);
     BRepMesh_IncrementalMesh mesher(shape, linearDeflection, relative, angularDeflection, false);
     if (!mesher.IsDone()) {
         throw std::runtime_error("tessellate: meshing failed");
@@ -1322,6 +2832,8 @@ MeshData OcctKernel::buildMeshData(const TopoDS_Shape& shape, double linearDefle
     result.indices = allocateMeshBuffer<uint32_t>(result.indexCount);
     result.faceGroupCount = meshScalarCount<3>(faces.size());
     result.faceGroups = allocateMeshBuffer<int32_t>(result.faceGroupCount);
+    result.faceGroupsIndexedCount = meshScalarCount<1>(faces.size());
+    result.faceGroupsIndexed = allocateMeshBuffer<int32_t>(result.faceGroupsIndexedCount);
 
     int vertexOffset = 0;
     int triOffset = 0;
@@ -1420,26 +2932,14 @@ MeshData OcctKernel::buildMeshData(const TopoDS_Shape& shape, double linearDefle
         result.faceGroups[faceGroupIdx + 0] = faceTriStart;
         result.faceGroups[faceGroupIdx + 1] = nbTri * 3;
         result.faceGroups[faceGroupIdx + 2] = faceHash;
+        // A face under two parents gets one group for each visit, both with the same position.
+        result.faceGroupsIndexed[faceGroupIdx / 3] = index.positionOf(face);
         faceGroupIdx += 3;
 
         vertexOffset += nbNodes;
     }
 
     return result;
-}
-
-// Independent CAD validation needs topological occurrences, not the unique
-// shape identities returned by getSubShapes.
-TopAbs_ShapeEnum parseShapeType(const std::string& type) {
-    if (type == "vertex") return TopAbs_VERTEX;
-    if (type == "edge") return TopAbs_EDGE;
-    if (type == "wire") return TopAbs_WIRE;
-    if (type == "face") return TopAbs_FACE;
-    if (type == "shell") return TopAbs_SHELL;
-    if (type == "solid") return TopAbs_SOLID;
-    if (type == "compsolid") return TopAbs_COMPSOLID;
-    if (type == "compound") return TopAbs_COMPOUND;
-    throw std::runtime_error("Unknown shape type: " + type);
 }
 
 std::vector<double> signedFaceVolumeIntegrals(const TopoDS_Shape& shape,

@@ -1,5 +1,155 @@
 # Changelog
 
+## [8.3.1](https://github.com/andymai/occt-wasm/compare/crate-v8.3.0...crate-v8.3.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **facade:** build outward shells at concave edges, explain shell errors ([#586](https://github.com/andymai/occt-wasm/issues/586)) ([e012946](https://github.com/andymai/occt-wasm/commit/e012946c390d2214047fc565cff1e6c62cbd67cf))
+* **facade:** name the exception when OCCT fails with no text ([#583](https://github.com/andymai/occt-wasm/issues/583)) ([64e84b2](https://github.com/andymai/occt-wasm/commit/64e84b2ecac12d6dd65afcb5429b78bbd35256c2))
+
+## [8.3.0](https://github.com/andymai/occt-wasm/compare/crate-v8.2.1...crate-v8.3.0) (2026-12-02)
+
+
+### Features
+
+* **facade:** configure glTF export unit, name formats and UV export ([#578](https://github.com/andymai/occt-wasm/issues/578)) ([20d08de](https://github.com/andymai/occt-wasm/commit/20d08de0249659672ec209c30fbc50b6ecfa6d40)), closes [#579](https://github.com/andymai/occt-wasm/issues/579)
+
+## [8.2.1](https://github.com/andymai/occt-wasm/compare/crate-v8.2.0...crate-v8.2.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **facade:** refuse an inward shell, offset or thicken that leaves no solid ([#574](https://github.com/andymai/occt-wasm/issues/574)) ([b4284be](https://github.com/andymai/occt-wasm/commit/b4284becd523f365d903b3fa3a367a2d848dbc1b))
+* ship the RapidJSON license text in both packages ([#573](https://github.com/andymai/occt-wasm/issues/573)) ([6dec836](https://github.com/andymai/occt-wasm/commit/6dec836eb65639738f3b057c2501685c3ce936b2))
+
+## [8.2.0](https://github.com/andymai/occt-wasm/compare/crate-v8.1.4...crate-v8.2.0) (2026-12-01)
+
+
+### Features
+
+* **facade:** add filletConcave to scoop a round channel along edges ([#568](https://github.com/andymai/occt-wasm/issues/568)) ([a669787](https://github.com/andymai/occt-wasm/commit/a6697877982eb0b9a04ff24e5c6b8d004f7c73f6))
+
+## [8.1.4](https://github.com/andymai/occt-wasm/compare/crate-v8.1.3...crate-v8.1.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **facade:** fillet correctly after generalTransform ([#564](https://github.com/andymai/occt-wasm/issues/564)) ([703699a](https://github.com/andymai/occt-wasm/commit/703699a84568b44bfb65621c4abf0619b181a586)), closes [#552](https://github.com/andymai/occt-wasm/issues/552)
+
+## [8.1.3](https://github.com/andymai/occt-wasm/compare/crate-v8.1.2...crate-v8.1.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **facade:** refuse empty offsets and return thick solids the right way out ([#560](https://github.com/andymai/occt-wasm/issues/560)) ([20aed60](https://github.com/andymai/occt-wasm/commit/20aed605e6503a422e63366d422d761dc7c7d63d)), closes [#553](https://github.com/andymai/occt-wasm/issues/553)
+
+## [8.1.2](https://github.com/andymai/occt-wasm/compare/crate-v8.1.1...crate-v8.1.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **facade:** refuse broken fillet and chamfer results ([#557](https://github.com/andymai/occt-wasm/issues/557)) ([007a6ca](https://github.com/andymai/occt-wasm/commit/007a6ca972743622ff7af3a2056550a9c0df0cce)), closes [#551](https://github.com/andymai/occt-wasm/issues/551)
+
+## [8.1.1](https://github.com/andymai/occt-wasm/compare/crate-v8.1.0...crate-v8.1.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **facade:** place a compound around one shape as that shape in addChild ([#554](https://github.com/andymai/occt-wasm/issues/554)) ([4ed8adc](https://github.com/andymai/occt-wasm/commit/4ed8adcdc010e94ac444510271c25302840d6e75))
+
+## [8.1.0](https://github.com/andymai/occt-wasm/compare/crate-v8.0.0...crate-v8.1.0) (2026-12-01)
+
+
+### Features
+
+* **facade:** add XCAFDocument.addReference to place a label at a 3x4 matrix ([#548](https://github.com/andymai/occt-wasm/issues/548)) ([a679d78](https://github.com/andymai/occt-wasm/commit/a679d785b0c7533edfad4035c7db705633d5b8c0))
+* **facade:** add XCAFDocument.setLengthUnit to declare a document's unit ([#549](https://github.com/andymai/occt-wasm/issues/549)) ([51082d0](https://github.com/andymai/occt-wasm/commit/51082d035b8e08df0782ba5bcf58a36420b567a9)), closes [#541](https://github.com/andymai/occt-wasm/issues/541)
+
+
+### Bug Fixes
+
+* **facade:** keep a sub-assembly current when a located shape placed it ([798a857](https://github.com/andymai/occt-wasm/commit/798a8570a077dbc1a39606d7770b5159e5fa7103))
+* **facade:** place a repeated sub-assembly handle as that sub-assembly ([798a857](https://github.com/andymai/occt-wasm/commit/798a8570a077dbc1a39606d7770b5159e5fa7103))
+* **facade:** refuse a child that would put an XCAF assembly inside itself ([#546](https://github.com/andymai/occt-wasm/issues/546)) ([3c23281](https://github.com/andymai/occt-wasm/commit/3c232815f0b2bf513223a698cc7607052bc7bccc))
+* **facade:** refuse sweep and fill inputs that crashed the kernel ([#550](https://github.com/andymai/occt-wasm/issues/550)) ([92f58b5](https://github.com/andymai/occt-wasm/commit/92f58b5ebf6cdd59605fd3de4fd258b5669a6479))
+* ship the license texts and the source location in both packages ([#543](https://github.com/andymai/occt-wasm/issues/543)) ([d54979d](https://github.com/andymai/occt-wasm/commit/d54979dc67b523a0cf4f341223c99d9b7bd51d05)), closes [#542](https://github.com/andymai/occt-wasm/issues/542)
+
+
+### Performance
+
+* **facade:** rebuild XCAF assemblies when they are read, not after every add ([#547](https://github.com/andymai/occt-wasm/issues/547)) ([798a857](https://github.com/andymai/occt-wasm/commit/798a8570a077dbc1a39606d7770b5159e5fa7103))
+
+## [8.0.0](https://github.com/andymai/occt-wasm/compare/crate-v7.4.0...crate-v8.0.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **crate:** Mesh, MeshBatch, EdgeData, NurbsCurveData, ProjectionData and LabelInfo are #[non_exhaustive]. Code outside the crate cannot build one with a struct literal, and each pattern needs `..`. Mesh and EdgeData also have a new field for group positions.
+
+### Features
+
+* **crate:** mark returned data structs #[non_exhaustive] ([#537](https://github.com/andymai/occt-wasm/issues/537)) ([d4dcf7a](https://github.com/andymai/occt-wasm/commit/d4dcf7a1159e06adc58e6b279f48d642edadb190))
+* **facade:** add a crate type and worker methods for the position queries ([#538](https://github.com/andymai/occt-wasm/issues/538)) ([ab436d5](https://github.com/andymai/occt-wasm/commit/ab436d59b7915625467c746884bb2ad81459dbf2))
+* **facade:** name mesh and wireframe groups by position ([#533](https://github.com/andymai/occt-wasm/issues/533)) ([36c0ad8](https://github.com/andymai/occt-wasm/commit/36c0ad84eb52850d066a716876086b5f4b16672d))
+* **facade:** name which sub-shapes hold each sub-shape, by position ([#536](https://github.com/andymai/occt-wasm/issues/536)) ([7cd7ffb](https://github.com/andymai/occt-wasm/commit/7cd7ffb27d2669a596784533532f142782a106a6))
+
+## [7.4.0](https://github.com/andymai/occt-wasm/compare/crate-v7.3.6...crate-v7.4.0) (2026-11-30)
+
+
+### Features
+
+* **facade:** name a part's sub-shapes by position within a shape ([#525](https://github.com/andymai/occt-wasm/issues/525)) ([608ff8b](https://github.com/andymai/occt-wasm/commit/608ff8b02be1a740f8c4b192f845322cc75818ef))
+
+
+### Bug Fixes
+
+* **crate:** keep the mesh buffers sound after a failed mesh call ([#532](https://github.com/andymai/occt-wasm/issues/532)) ([315a5e4](https://github.com/andymai/occt-wasm/commit/315a5e47731e24bdaa4347a849cc1244d1fea624))
+* **crate:** re-embed occt-wasm.wasm.br after [#525](https://github.com/andymai/occt-wasm/issues/525) ([#531](https://github.com/andymai/occt-wasm/issues/531)) ([4edbe61](https://github.com/andymai/occt-wasm/commit/4edbe61790026bb353b8212aac7cba9e062e79e9))
+
+## [7.3.6](https://github.com/andymai/occt-wasm/compare/crate-v7.3.5...crate-v7.3.6) (2026-11-25)
+
+
+### Bug Fixes
+
+* **occt:** report a face invalid, not trap, when its wire polygon cannot be made denser ([#517](https://github.com/andymai/occt-wasm/issues/517)) ([5948c1c](https://github.com/andymai/occt-wasm/commit/5948c1c560fd1368c74b8a804151782b4426b5af))
+
+## [7.3.5](https://github.com/andymai/occt-wasm/compare/crate-v7.3.4...crate-v7.3.5) (2026-11-24)
+
+
+### Bug Fixes
+
+* **occt:** bump submodule to V8.0.2 ([#512](https://github.com/andymai/occt-wasm/issues/512)) ([b17eecb](https://github.com/andymai/occt-wasm/commit/b17eecbb0d760497287fdb251935dfaacb9d0d33))
+
+## [7.3.4](https://github.com/andymai/occt-wasm/compare/crate-v7.3.3...crate-v7.3.4) (2026-11-24)
+
+
+### Bug Fixes
+
+* **occt:** refuse, not trap, when a fillet outgrows the short edges at its ends ([#509](https://github.com/andymai/occt-wasm/issues/509)) ([364f99d](https://github.com/andymai/occt-wasm/commit/364f99dd01a74e73f5ece612bfe046fc49cd6848))
+
+## [7.3.3](https://github.com/andymai/occt-wasm/compare/crate-v7.3.2...crate-v7.3.3) (2026-11-23)
+
+
+### Bug Fixes
+
+* **occt:** end a fillet on a line edge where the edge ends ([#506](https://github.com/andymai/occt-wasm/issues/506)) ([85ab222](https://github.com/andymai/occt-wasm/commit/85ab222cf22821e3fae1921a90a3a312923138e8))
+
+## [7.3.2](https://github.com/andymai/occt-wasm/compare/crate-v7.3.1...crate-v7.3.2) (2026-11-23)
+
+
+### Performance
+
+* **occt:** find the stick vertices of two faces from an index ([#501](https://github.com/andymai/occt-wasm/issues/501)) ([fcb03e7](https://github.com/andymai/occt-wasm/commit/fcb03e73557f8cee2944e6f2253024c911e998e0))
+
+## [7.3.1](https://github.com/andymai/occt-wasm/compare/crate-v7.3.0...crate-v7.3.1) (2026-11-22)
+
+
+### Performance
+
+* **facade:** give a ruled loft's straight edges a line ([#496](https://github.com/andymai/occt-wasm/issues/496)) ([815ea58](https://github.com/andymai/occt-wasm/commit/815ea58bc2361dc2efb0f217cb86e980b1cb692c))
+* **occt:** solve a line against a plane and coaxial quadrics exactly ([#499](https://github.com/andymai/occt-wasm/issues/499)) ([33c249b](https://github.com/andymai/occt-wasm/commit/33c249bcfe42eca94a916f97b15207fe8865a0e3))
+
 ## [7.3.0](https://github.com/andymai/occt-wasm/compare/crate-v7.2.2...crate-v7.3.0) (2026-11-21)
 
 

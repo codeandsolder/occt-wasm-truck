@@ -24,7 +24,9 @@ import type {
     LabelOptions,
     AddShapeOptions,
     AddChildOptions,
+    AddReferenceOptions,
     GLTFExportOptions,
+    LengthUnit,
     StepExportOptions,
 } from "./types.js";
 import { OcctError, OcctErrorCode, wrap } from "./types.js";
@@ -46,6 +48,24 @@ export interface RawXCAFKernel {
         ry: number,
         rz: number,
     ): number;
+    xcafAddReference(
+        docId: number,
+        parentTag: number,
+        prototypeTag: number,
+        m00: number,
+        m01: number,
+        m02: number,
+        m03: number,
+        m10: number,
+        m11: number,
+        m12: number,
+        m13: number,
+        m20: number,
+        m21: number,
+        m22: number,
+        m23: number,
+    ): number;
+    xcafSetLengthUnit(docId: number, unit: string): void;
     xcafSetColor(docId: number, tag: number, r: number, g: number, b: number): void;
     xcafSetName(docId: number, tag: number, name: string): void;
     xcafGetLabelInfo(
@@ -82,6 +102,15 @@ export interface RawXCAFKernel {
     xcafExportSTEPWithOptions(docId: number, unit: string, schema: string): string;
     xcafImportSTEP(stepData: string): number;
     xcafExportGLB(docId: number, linDefl: number, angDefl: number): Uint8Array;
+    xcafExportGLBWithOptions(
+        docId: number,
+        linDefl: number,
+        angDefl: number,
+        unit: string,
+        nodeNameFormat: string,
+        meshNameFormat: string,
+        forceUVExport: boolean,
+    ): Uint8Array;
 }
 
 /** @deprecated glTF export no longer goes through the Emscripten FS. */
@@ -150,7 +179,18 @@ export class XCAFDocument {
      * identity, carrying the part's name and color, so `getChildren(parent)`
      * then lists that component ahead of the new one and exports keep both.
      * A component label cannot take children; resolve it with
-     * {@link getReferredLabel} first.
+     * {@link getReferredLabel} first. A sub-shape label cannot take them either.
+     * A part's own geometry as its first child gives two instances of one
+     * prototype. Throws if `shape` is, or contains, `parent` itself or an
+     * assembly that holds it.
+     *
+     * Many boolean results are a compound around one shape, its member. If the
+     * document does not hold such a compound, the component refers to a part
+     * for the member. `addChild` does this only if the member is not a compound
+     * or compsolid, and neither the compound nor the member has a location.
+     * Afterwards, {@link addShape} treats the same compound as its member, also
+     * when you move the compound. Any other compound that the document does not
+     * hold becomes a sub-assembly of its members.
      */
     addChild(parent: LabelTag, shape: ShapeHandle, options?: AddChildOptions): LabelTag {
         this.#ensureOpen();
@@ -170,6 +210,63 @@ export class XCAFDocument {
         );
         this.#applyOptions(t, options);
         return tag(t);
+    }
+
+    /**
+     * Place a part or assembly that the document already holds as a component of
+     * `parent`, without looking it up by shape. Use it to place a sub-assembly,
+     * and to place something at an exact matrix.
+     *
+     * `prototype` is a label from {@link addShape} or {@link getReferredLabel},
+     * not a component. A root stops being a root once something places it. The
+     * label `addShape` returns for a located shape places that shape, location
+     * included, but cannot be a parent.
+     * `parent` takes components as in {@link addChild}: a part becomes an
+     * assembly on its first one. Throws, and changes nothing, if `prototype` is
+     * `parent` or holds it, or if the matrix scales, shears or mirrors.
+     */
+    addReference(parent: LabelTag, prototype: LabelTag, options?: AddReferenceOptions): LabelTag {
+        this.#ensureOpen();
+        const m = options?.matrix ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+        if (m.length !== 12) {
+            throw new OcctError(
+                "xcafAddReference",
+                `the matrix must have 12 elements (3x4), not ${m.length}`,
+                OcctErrorCode.KernelError,
+            );
+        }
+        const [m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23] = m as [
+            number, number, number, number, number, number,
+            number, number, number, number, number, number,
+        ];
+        const t = wrap("xcafAddReference", () =>
+            this.#raw.xcafAddReference(
+                this.#docId, parent, prototype,
+                m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23,
+            ),
+        );
+        this.#applyOptions(t, options);
+        return tag(t);
+    }
+
+    /**
+     * Declare the length unit the document's shapes and placements are in
+     * (default millimeters). It scales nothing: the exports read it.
+     *
+     * - {@link exportSTEP} writes this unit unless its options name another,
+     *   and then converts into that one.
+     * - {@link exportGLTF} converts into meters, the unit glTF requires, unless
+     *   its `unit` option names another. A document that never calls this
+     *   writes its numbers into the GLB as they are, so call it, with `"mm"`
+     *   too, for a GLB at true size. The export's `linearDeflection` stays in
+     *   the document's unit.
+     *
+     * A document from {@link fromSTEP} is in millimeters, which the importer
+     * converts to and declares.
+     */
+    setLengthUnit(unit: LengthUnit): void {
+        this.#ensureOpen();
+        wrap("xcafSetLengthUnit", () => this.#raw.xcafSetLengthUnit(this.#docId, unit));
     }
 
     /** Set color on an existing label. */
@@ -281,7 +378,8 @@ export class XCAFDocument {
      * Export as STEP with colors and names preserved.
      *
      * @param options - `unit` picks the length unit the file is written in
-     *     (default millimeters); the geometry is scaled to match. `schema`
+     *     (default: the document's unit, see {@link setLengthUnit}); the
+     *     geometry is scaled from the document's unit to match. `schema`
      *     picks the application protocol (default AP214).
      */
     exportSTEP(options?: StepExportOptions): string {
@@ -313,7 +411,26 @@ export class XCAFDocument {
         const options = legacy ? maybeOptions : (fsOrOptions as GLTFExportOptions | undefined);
         const linDefl = options?.linearDeflection ?? 0.1;
         const angDefl = options?.angularDeflection ?? 0.5;
-        return wrap("xcafExportGLB", () => this.#raw.xcafExportGLB(this.#docId, linDefl, angDefl));
+        const { unit, nodeNameFormat, meshNameFormat, forceUVExport } = options ?? {};
+        if (
+            unit === undefined &&
+            nodeNameFormat === undefined &&
+            meshNameFormat === undefined &&
+            forceUVExport === undefined
+        ) {
+            return wrap("xcafExportGLB", () => this.#raw.xcafExportGLB(this.#docId, linDefl, angDefl));
+        }
+        return wrap("xcafExportGLBWithOptions", () =>
+            this.#raw.xcafExportGLBWithOptions(
+                this.#docId,
+                linDefl,
+                angDefl,
+                unit ?? "",
+                nodeNameFormat ?? "",
+                meshNameFormat ?? "",
+                forceUVExport ?? false,
+            ),
+        );
     }
 
     /** Close the document and free OCCT resources. */

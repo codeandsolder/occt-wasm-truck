@@ -12,8 +12,8 @@ use crate::host::{GuestCall, HostState};
 use crate::kernel_generated::GeneratedFuncs;
 use crate::types::{
     AdaptiveVolume, BRepProperties, BoundingBox, CurveData, CurveGeometry, EdgeData, EvolutionData,
-    LabelInfo, Mesh, MeshBatch, NurbsCurveData, NurbsSurfaceData, ProjectionData, ShapeHandle,
-    StepEntityImport, StepImport, SurfaceData, SurfaceFrame, Vec3,
+    IndexedAncestors, LabelInfo, Mesh, MeshBatch, NurbsCurveData, NurbsSurfaceData, ProjectionData,
+    ShapeHandle, StepEntityImport, StepImport, SurfaceData, SurfaceFrame, Vec3,
 };
 
 /// Brotli-compressed WASM binary, embedded at compile time.
@@ -218,6 +218,7 @@ pub struct OcctKernel {
     buffer_mesh_normals: BufferExport<i32>,
     buffer_mesh_indices: BufferExport<i32>,
     buffer_mesh_face_groups: BufferExport<i32>,
+    buffer_mesh_face_groups_indexed: BufferExport<i32>,
 
     // MeshBatch accessors
     buffer_mesh_batch_positions: BufferExport<i32>,
@@ -228,6 +229,7 @@ pub struct OcctKernel {
     // Edge accessors
     buffer_edge_points: BufferExport<i32>,
     buffer_edge_groups: BufferExport<i32>,
+    buffer_edge_groups_indexed: BufferExport<i32>,
 
     // NURBS accessors
     fn_get_nurbs_degree: TypedFunc<(), i32>,
@@ -438,6 +440,7 @@ impl OcctKernel {
             buffer_mesh_normals: get_buffer!("occt_get_mesh_normals"),
             buffer_mesh_indices: get_buffer!("occt_get_mesh_indices"),
             buffer_mesh_face_groups: get_buffer!("occt_get_mesh_face_groups"),
+            buffer_mesh_face_groups_indexed: get_buffer!("occt_get_mesh_face_groups_indexed"),
 
             buffer_mesh_batch_positions: get_buffer!("occt_get_mesh_batch_positions"),
             buffer_mesh_batch_normals: get_buffer!("occt_get_mesh_batch_normals"),
@@ -451,6 +454,7 @@ impl OcctKernel {
 
             buffer_edge_points: get_buffer!("occt_get_edge_points"),
             buffer_edge_groups: get_buffer!("occt_get_edge_groups"),
+            buffer_edge_groups_indexed: get_buffer!("occt_get_edge_groups_indexed"),
 
             fn_get_nurbs_degree: get_fn!("occt_get_nurbs_degree" => i32),
             fn_get_nurbs_rational: get_fn!("occt_get_nurbs_rational" => i32),
@@ -714,6 +718,12 @@ impl OcctKernel {
         reader.read(&self.buffer_vec_i32_result)
     }
 
+    pub(crate) fn read_ancestors_result(&mut self) -> OcctResult<IndexedAncestors> {
+        let packed = self.read_vec_i32_result()?;
+        split_ancestors(packed)
+            .ok_or_else(|| OcctError::Memory("malformed ancestors result".to_string()))
+    }
+
     /// Read a bounding box result.
     pub(crate) fn read_bbox_result(&mut self) -> OcctResult<BoundingBox> {
         Ok(BoundingBox {
@@ -741,6 +751,7 @@ impl OcctKernel {
             normals: reader.read(&self.buffer_mesh_normals)?,
             indices: reader.read(&self.buffer_mesh_indices)?,
             face_groups: reader.read(&self.buffer_mesh_face_groups)?,
+            face_groups_indexed: reader.read(&self.buffer_mesh_face_groups_indexed)?,
         })
     }
 
@@ -777,6 +788,7 @@ impl OcctKernel {
         Ok(EdgeData {
             points: reader.read(&self.buffer_edge_points)?,
             edge_groups: reader.read(&self.buffer_edge_groups)?,
+            edge_groups_indexed: reader.read(&self.buffer_edge_groups_indexed)?,
         })
     }
 
@@ -1072,6 +1084,27 @@ const fn vec3(v: [f64; 3]) -> Vec3 {
         y: v[1],
         z: v[2],
     }
+}
+
+/// Splits the facade's `[n, n + 1 offsets, values]` list.
+fn split_ancestors(mut packed: Vec<i32>) -> Option<IndexedAncestors> {
+    let end_of_offsets = usize::try_from(*packed.first()?).ok()?.checked_add(2)?;
+    if end_of_offsets > packed.len() {
+        return None;
+    }
+    let values = packed.split_off(end_of_offsets);
+    packed.remove(0);
+    if packed.first() != Some(&0)
+        || usize::try_from(*packed.last()?).ok()? != values.len()
+        || packed.windows(2).any(|pair| pair[0] > pair[1])
+        || values.iter().any(|&value| value < 0)
+    {
+        return None;
+    }
+    Some(IndexedAncestors {
+        offsets: packed,
+        values,
+    })
 }
 
 fn malformed(kind: &str) -> OcctError {
