@@ -1,6 +1,6 @@
 {
   "source": "andymai/occt-wasm:main:releases:crate-v",
-  "lastAttempt": 1796745505959,
+  "lastAttempt": 1796840930092,
   "observations": [
     {
       "sha": "525a64d18e5a7ddf1050f963bde9fee1982ef7ff",
@@ -24,7 +24,7 @@
     }
   ],
   "attemptRun": {
-    "id": 48100016728,
+    "id": 48374262488,
     "attempt": 1
   }
 }
