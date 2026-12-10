@@ -68,6 +68,12 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install shared compiler policy prerequisite
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends jq
+
       - name: Resolve fleet compiler
         id: compiler
         uses: codeandsolder/ci-workflows/.github/actions/resolve-rust-toolchain@27073f3ec1a8e1ab0181c9bd46dbc33e7a4154ca # main

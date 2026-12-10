@@ -262,7 +262,8 @@ fn mesh_face_groups_indexed() {
         .unwrap();
     assert_distinct(&hashes);
 
-    let groups: Vec<&[i32]> = mesh.face_groups.chunks_exact(3).collect();
+    let (groups, remainder) = mesh.face_groups.as_chunks::<3>();
+    assert_eq!(remainder, [] as [i32; 0], "complete group records");
     assert_eq!(groups.len(), 6, "one group per face of the box");
     assert_eq!(
         mesh.face_groups_indexed.len(),
@@ -293,7 +294,8 @@ fn wireframe_edge_groups_indexed() {
         .unwrap();
     assert_distinct(&hashes);
 
-    let groups: Vec<&[i32]> = drawn.edge_groups.chunks_exact(3).collect();
+    let (groups, remainder) = drawn.edge_groups.as_chunks::<3>();
+    assert_eq!(remainder, [] as [i32; 0], "complete group records");
     assert!(groups.len() < hashes.len(), "the poles have no group");
     assert_eq!(
         drawn.edge_groups_indexed.len(),
@@ -341,7 +343,9 @@ fn ancestors_indexed_names_the_two_faces_at_each_box_edge() {
     let two_each: Vec<i32> = (0..=12).map(|edge| edge * 2).collect();
     assert_eq!(ancestors.offsets, two_each);
     assert_eq!(ancestors.values.len(), 24);
-    for pair in ancestors.values.chunks_exact(2) {
+    let (pairs, remainder) = ancestors.values.as_chunks::<2>();
+    assert_eq!(remainder, [] as [i32; 0], "complete ancestor records");
+    for pair in pairs {
         assert!(0 <= pair[0] && pair[0] < pair[1] && pair[1] < 6, "{pair:?}");
     }
     assert!(kernel.ancestors_indexed(shape, "face", "edge").is_err());
