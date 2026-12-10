@@ -25,7 +25,7 @@ concurrency:
 jobs:
   test:
     name: Crate integration tests (release)
-    uses: codeandsolder/ci-workflows/.github/workflows/rust-sccache.yml@fd8a9544b5b75ba7c3a39a44f702e9bf4737c562 # main
+    uses: codeandsolder/ci-workflows/.github/workflows/rust-sccache.yml@27073f3ec1a8e1ab0181c9bd46dbc33e7a4154ca # main
     with:
       command: |
         cargo test --locked --release -p occt-wasm --lib --tests -- --test-threads=4
