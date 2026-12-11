@@ -3,13 +3,8 @@
     "attempt": 1,
     "id": 48879346941
   },
-  "lastAttempt": 1797024449915,
+  "lastAttempt": 1797024463097,
   "observations": [
-    {
-      "firstObserved": 1796660468187,
-      "releaseTag": "crate-v8.5.0",
-      "sha": "d7ea71ecb3e6852c00e78e98bd3df2144aff768b"
-    },
     {
       "firstObserved": 1796745505959,
       "releaseTag": "crate-v8.6.0",
