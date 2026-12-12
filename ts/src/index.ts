@@ -23,6 +23,9 @@ export {
     SweepLaw,
     SweepMode,
     TransitionMode,
+    type AlertSeverity,
+    type AlertShapeReference,
+    type OperationAlert,
     type AddChildOptions,
     type AddReferenceOptions,
     type AddShapeOptions,
@@ -78,6 +81,8 @@ export {
     type WireframeOptions,
     type WireframeSource,
 } from "./types.js";
+
+import { decodeOperationAlerts } from "./operation-alerts.js";
 
 export { XCAFDocument, type EmscriptenFS } from "./xcaf-document.js";
 import { XCAFDocument as XCAFDocumentImpl } from "./xcaf-document.js";
@@ -1387,6 +1392,7 @@ export class OcctKernel {
      * one boolean, with OCCT's glue, fuzzy and simplification options and face
      * history for the hashes given. With no options this matches `fuseAll` /
      * `cutAll` and the two-shape booleans.
+     * The returned alerts contain OCCT's actual operation warnings even when history is disabled.
      * @throws OcctError
      */
     booleanOp(
@@ -3380,6 +3386,7 @@ export class OcctKernel {
     }
 
     #extractEvolution(raw: RawEvolutionData): EvolutionData {
+        const alertData = this.#drainVector(raw.alertData, Int32Array);
         const modified = this.#drainVector(raw.modified, Int32Array);
         const generated = this.#drainVector(raw.generated, Int32Array);
         const deleted = this.#drainVector(raw.deleted, Int32Array);
@@ -3401,6 +3408,7 @@ export class OcctKernel {
         const lastShapeIndexed = this.#drainVector(raw.lastShapeIndexed, Int32Array);
         const spineGeneratedIndexed = this.#drainVector(raw.spineGeneratedIndexed, Int32Array);
         return {
+            alerts: decodeOperationAlerts(alertData),
             result: handle(raw.resultId),
             modified,
             generated,

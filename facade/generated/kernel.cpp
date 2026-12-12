@@ -106,7 +106,10 @@
 #include <IFSelect_ReturnStatus.hxx>
 #include <Law_Linear.hxx>
 #include <Law_S.hxx>
+#include <Message_Alert.hxx>
+#include <Message_Gravity.hxx>
 #include <Message_ProgressRange.hxx>
+#include <Message_Report.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_DataMap.hxx>
@@ -149,6 +152,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_AlertWithShape.hxx>
 #include <TopoDS_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
@@ -187,6 +191,7 @@
 #include <gp_Vec.hxx>
 #include <limits>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <thread_groove.h>
 #include <unordered_set>
@@ -357,6 +362,65 @@ static bool allFinite(const NCollection_List<TopoDS_Shape>& shapes) {
         if (!isFiniteShape(shape)) return false;
     }
     return true;
+}
+
+/// Copy the report before the operation dies. Alert references identify exact
+/// input sub-shapes by the same topology positions as indexed history, without
+/// allocating any new arena handles. Generated-only alert shapes have no
+/// input reference; never guess one from geometric proximity.
+static std::vector<int> collectBooleanAlerts(
+    const BRepAlgoAPI_BooleanOperation& op, const NCollection_List<TopoDS_Shape>& args,
+    const NCollection_List<TopoDS_Shape>& tools) {
+    std::vector<int> data;
+    const auto& report = op.GetReport();
+    if (report.IsNull()) return data;
+    std::vector<TopologyIndex> inputs;
+    for (const TopoDS_Shape& shape : args) inputs.emplace_back(shape);
+    for (const TopoDS_Shape& shape : tools) inputs.emplace_back(shape);
+    for (auto gravity : {Message_Trace, Message_Info, Message_Warning, Message_Alarm, Message_Fail}) {
+        for (const auto& alert : report->GetAlerts(gravity)) {
+            const std::string name = alert->DynamicType()->Name();
+            std::set<std::array<int, 3>> references;
+            const auto withShape = Handle(TopoDS_AlertWithShape)::DownCast(alert);
+            if (!withShape.IsNull() && !withShape->GetShape().IsNull()) {
+                std::vector<TopoDS_Shape> pending{withShape->GetShape()};
+                TopologyIndex::Map visited;
+                while (!pending.empty()) {
+                    auto shape = pending.back();
+                    pending.pop_back();
+                    if (shape.IsNull() || visited.Contains(shape)) continue;
+                    visited.Add(shape);
+                    const auto kind = shape.ShapeType();
+                    bool matched = false;
+                    if (kind < TopAbs_SHAPE) {
+                        for (size_t input = 0; input < inputs.size(); ++input) {
+                            const int position = inputs[input].positionOf(shape);
+                            if (position < 0) continue;
+                            matched = true;
+                            references.insert({static_cast<int>(input), static_cast<int>(kind), position});
+                        }
+                    }
+                    // Report maximal matching sub-shapes; expand an alert's
+                    // aggregate only when it is not itself an input shape.
+                    if (!matched) {
+                        for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+                            pending.push_back(it.Value());
+                        }
+                    }
+                }
+            }
+            data.push_back(static_cast<int>(gravity));
+            data.push_back(static_cast<int>(name.size()));
+            data.push_back(static_cast<int>(references.size()));
+            for (char byte : name) {
+                data.push_back(static_cast<int>(static_cast<unsigned char>(byte)));
+            }
+            for (const auto& reference : references) {
+                data.insert(data.end(), reference.begin(), reference.end());
+            }
+        }
+    }
+    return data;
 }
 
 /// Run a two-operand boolean, building it exactly once.
@@ -1871,6 +1935,7 @@ EvolutionData OcctKernel::booleanOp(int opCode, std::vector<uint32_t> argIds, st
             op->History()->Merge(simplified);
         }
         EvolutionData evo;
+        evo.alertData = collectBooleanAlerts(*op, args, tools);
         evo.resultId = store(result);
         if (hashUpperBound > 0) {
             std::unordered_set<int> tracked(inputFaceHashes.begin(), inputFaceHashes.end());

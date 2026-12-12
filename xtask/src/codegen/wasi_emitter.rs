@@ -270,6 +270,7 @@ fn emit_evolution_accessors(buf: &mut String) {
         "uint32_t occt_get_evo_result_id() {{ return g_evo_buf.resultId; }}"
     );
     for (export, field) in [
+        ("alert_data", "alertData"),
         ("modified", "modified"),
         ("generated", "generated"),
         ("deleted", "deleted"),

@@ -19,6 +19,64 @@ fn volume_at(
 }
 
 #[test]
+fn boolean_operation_alerts_preserve_warning_and_input_identity()
+-> Result<(), Box<dyn std::error::Error>> {
+    use occt_wasm::{AlertSeverity, AlertShapeKind, AlertShapeReference, BooleanOpRequest};
+    const fn request<'a>(
+        args: &'a [ShapeHandle],
+        tools: &'a [ShapeHandle],
+    ) -> BooleanOpRequest<'a> {
+        BooleanOpRequest {
+            op_code: 2,
+            arg_ids: args,
+            tool_ids: tools,
+            glue: 0,
+            fuzzy_value: 0.,
+            simplify_angular_tolerance: 0.,
+            input_face_hashes: &[],
+            hash_upper_bound: 0,
+        }
+    }
+    let mut kernel = kernel()?;
+    let a = kernel.make_box(2., 3., 4.)?;
+    let b = kernel.translate(a, 1., 0., 0.)?;
+    let disjoint = kernel.translate(a, 3., 0., 0.)?;
+    let empty = kernel.make_compound(&[])?;
+    let args = [a];
+    let before = kernel.get_shape_count()?;
+    let warned = kernel.boolean_op(request(&args, &[empty]))?;
+    assert!(kernel.is_valid(warned.result())?);
+    assert_eq!(kernel.sub_shape_count(warned.result(), "solid")?, 0);
+    let warning = warned
+        .alerts
+        .iter()
+        .find(|alert| alert.code == "BOPAlgo_AlertEmptyShape")
+        .ok_or("missing empty-operand warning")?;
+    assert_eq!(warning.severity, AlertSeverity::Warning);
+    assert!(
+        warning.affected_inputs.contains(&AlertShapeReference {
+            input: 1,
+            kind: AlertShapeKind::Compound,
+            position: 0,
+        }),
+        "{warning:?}"
+    );
+    assert_eq!(kernel.get_shape_count()?, before + 1);
+    kernel.release(warned.result())?;
+    for (tool, volume) in [(disjoint, 0.), (b, 12.)] {
+        let clean = kernel.boolean_op(request(&args, &[tool]))?;
+        assert!(clean.alerts.is_empty(), "{:?}", clean.alerts);
+        assert!(kernel.is_valid(clean.result())?);
+        assert!((kernel.get_volume(clean.result())? - volume).abs() < 1e-10);
+        kernel.release(clean.result())?;
+    }
+    // A subsequent clean result does not overwrite the previous report.
+    assert_eq!(warning.code, "BOPAlgo_AlertEmptyShape");
+    assert_eq!(kernel.get_shape_count()?, before);
+    Ok(())
+}
+
+#[test]
 fn validation_occurrences_preserve_topology_multiplicity() -> Result<(), Box<dyn std::error::Error>>
 {
     let mut kernel = kernel()?;

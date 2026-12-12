@@ -235,6 +235,14 @@ kernel.booleanOp(BooleanOp.Fuse, [base], [tool1, tool2], { glue: BooleanGlue.Shi
 
 These operations still accept numeric values (0, 1, 2) for backwards compatibility.
 
+The general `booleanOp` result includes `alerts`, the typed OCCT report for
+that call, even when topology history is disabled. A warning has a severity,
+an OCCT runtime class name, and any exact input sub-shape references
+(operand index, shape kind, zero-based position). No additional shape
+handles are allocated for alerts. Callers doing geometric comparisons
+should inspect warnings and validate the returned shape rather than assuming
+that every successful Boolean is conclusive.
+
 ## Type Predicates
 
 These convenience methods tell you whether a shape is a solid, face, edge, wire, vertex, shell, or compound:

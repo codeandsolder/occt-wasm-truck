@@ -81,6 +81,7 @@ export interface RawEdgeData {
 
 export interface RawEvolutionData {
     resultId: number;
+    alertData: EmbindVectorI32;
     modified: EmbindVectorI32;
     generated: EmbindVectorI32;
     deleted: EmbindVectorI32;

@@ -74,6 +74,20 @@ The crate exposes the full OCCT facade — 170+ methods generated from the same 
 
 See the [API docs](https://docs.rs/occt-wasm) for the complete list.
 
+## Boolean operation reports
+
+Use `boolean_op(BooleanOpRequest { ... })` when the diagnostic outcome
+matters. In addition to its result shape and optional topology history,
+`EvolutionData::alerts` contains the OCCT message severity, stable alert class
+name, and any exactly identified input topology references. Warnings are
+reported even with history disabled; for instance a successful empty common
+of an empty compound is distinguishable from a clean disjoint intersection.
+The alerts are owned by the returned Rust value and are not overwritten by
+later calls. Their references use input and sub-shape positions rather than
+new arena handles. A generated-only alert may have no matching source
+references. An OCCT warning does not by itself establish either valid material
+equivalence or a material difference.
+
 ## Performance
 
 `OcctKernel::new()` decompresses ~4.7 MB of brotli and compiles the ~22 MB module, which takes a few seconds. Calls after that run at wasmtime speed: typically within ~2x of native OCCT for compute-heavy operations, and dominated by the wasmtime boundary crossing for tiny operations.
