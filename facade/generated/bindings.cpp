@@ -119,6 +119,7 @@ EMSCRIPTEN_BINDINGS(occt_wasm) {
     // EvolutionData
     class_<EvolutionData>("EvolutionData")
         .property("resultId", &EvolutionData::resultId)
+        .property("alertData", &EvolutionData::alertData)
         .property("modified", &EvolutionData::modified)
         .property("generated", &EvolutionData::generated)
         .property("deleted", &EvolutionData::deleted)
