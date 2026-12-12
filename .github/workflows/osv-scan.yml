@@ -17,7 +17,7 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Validate the newest branch state; a later push supersedes older CI.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: true
 
 jobs:
   scan-pr:
