@@ -11,9 +11,10 @@ use crate::error::{OcctError, OcctResult};
 use crate::host::{GuestCall, HostState};
 use crate::kernel_generated::GeneratedFuncs;
 use crate::types::{
-    AdaptiveVolume, BRepProperties, BoundingBox, CurveData, CurveGeometry, EdgeData, EvolutionData,
-    IndexedAncestors, LabelInfo, Mesh, MeshBatch, NurbsCurveData, NurbsSurfaceData, ProjectionData,
-    ShapeHandle, StepEntityImport, StepImport, SurfaceData, SurfaceFrame, Vec3,
+    AdaptiveVolume, AlertSeverity, AlertShapeKind, AlertShapeReference, BRepProperties,
+    BoundingBox, CurveData, CurveGeometry, EdgeData, EvolutionData, IndexedAncestors, LabelInfo,
+    Mesh, MeshBatch, NurbsCurveData, NurbsSurfaceData, OperationAlert, ProjectionData, ShapeHandle,
+    StepEntityImport, StepImport, SurfaceData, SurfaceFrame, Vec3,
 };
 
 /// Brotli-compressed WASM binary, embedded at compile time.
@@ -114,6 +115,68 @@ impl ResultReader<'_> {
         let (address, count) = source.query(&mut *self.store)?;
         T::decode(self.memory, self.store, address, count)
     }
+}
+
+// The guest encodes each report record as gravity, class-name length,
+// reference count, class-name bytes, and exact input topology triples.
+fn decode_operation_alerts(mut data: &[i32]) -> OcctResult<Vec<OperationAlert>> {
+    let invalid = || OcctError::Memory("invalid OCCT operation alert record".to_owned());
+    let mut alerts = Vec::new();
+    while !data.is_empty() {
+        let ([severity, name_len, reference_count], rest) =
+            data.split_first_chunk::<3>().ok_or_else(invalid)?;
+        let severity = match severity {
+            0 => AlertSeverity::Trace,
+            1 => AlertSeverity::Info,
+            2 => AlertSeverity::Warning,
+            3 => AlertSeverity::Alarm,
+            4 => AlertSeverity::Failure,
+            _ => return Err(invalid()),
+        };
+        let name_len = usize::try_from(*name_len).map_err(|_| invalid())?;
+        let reference_len = usize::try_from(*reference_count)
+            .ok()
+            .and_then(|n| n.checked_mul(3))
+            .ok_or_else(invalid)?;
+        let (name, rest) = rest.split_at_checked(name_len).ok_or_else(invalid)?;
+        let (references, rest) = rest.split_at_checked(reference_len).ok_or_else(invalid)?;
+        if name.is_empty() {
+            return Err(invalid());
+        }
+        let code = String::from_utf8(
+            name.iter()
+                .map(|&byte| u8::try_from(byte))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| invalid())?,
+        )
+        .map_err(|_| invalid())?;
+        let mut affected_inputs = Vec::new();
+        for [input, kind, position] in references.as_chunks::<3>().0 {
+            let kind = match kind {
+                0 => AlertShapeKind::Compound,
+                1 => AlertShapeKind::CompSolid,
+                2 => AlertShapeKind::Solid,
+                3 => AlertShapeKind::Shell,
+                4 => AlertShapeKind::Face,
+                5 => AlertShapeKind::Wire,
+                6 => AlertShapeKind::Edge,
+                7 => AlertShapeKind::Vertex,
+                _ => return Err(invalid()),
+            };
+            affected_inputs.push(AlertShapeReference {
+                input: u32::try_from(*input).map_err(|_| invalid())?,
+                kind,
+                position: u32::try_from(*position).map_err(|_| invalid())?,
+            });
+        }
+        alerts.push(OperationAlert {
+            severity,
+            code,
+            affected_inputs,
+        });
+        data = rest;
+    }
+    Ok(alerts)
 }
 
 /// Input buffers allocated for one WASM call. The generated number of
@@ -267,6 +330,7 @@ pub struct OcctKernel {
 
     // Evolution accessors
     fn_get_evo_result_id: TypedFunc<(), u32>,
+    buffer_evo_alert_data: BufferExport<u32>,
     buffer_evo_modified: BufferExport<u32>,
     buffer_evo_generated: BufferExport<u32>,
     buffer_evo_deleted: BufferExport<u32>,
@@ -488,6 +552,7 @@ impl OcctKernel {
             buffer_surface_weights: get_buffer!("occt_get_surface_weights"),
 
             fn_get_evo_result_id: get_fn!("occt_get_evo_result_id" => u32),
+            buffer_evo_alert_data: get_buffer!("occt_get_evo_alert_data"),
             buffer_evo_modified: get_buffer!("occt_get_evo_modified"),
             buffer_evo_generated: get_buffer!("occt_get_evo_generated"),
             buffer_evo_deleted: get_buffer!("occt_get_evo_deleted"),
@@ -925,6 +990,7 @@ impl OcctKernel {
             .call_guest(&mut *reader.store, ())?;
 
         Ok(EvolutionData {
+            alerts: decode_operation_alerts(&reader.read::<i32, _>(&self.buffer_evo_alert_data)?)?,
             result_id,
             modified: reader.read(&self.buffer_evo_modified)?,
             generated: reader.read(&self.buffer_evo_generated)?,

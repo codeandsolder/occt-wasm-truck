@@ -41,6 +41,27 @@ function overlappingCubes(): [number, number] {
 }
 
 describe("booleanOp", () => {
+    it("returns per-operation warnings with exact input references and no extra handles", () => {
+        const a = kernel.makeBox(2, 3, 4);
+        const empty = kernel.makeCompound([]);
+        const disjoint = kernel.translate(a, 3, 0, 0);
+        const overlapping = kernel.translate(a, 1, 0, 0);
+        const warned = kernel.booleanOp(mod.BooleanOp.Common, [a], [empty]);
+        expect(kernel.isValid(warned.result)).toBe(true);
+        expect(kernel.getVolume(warned.result)).toBeCloseTo(0, 10);
+        expect(warned.alerts).toContainEqual({
+            severity: "warning", code: "BOPAlgo_AlertEmptyShape",
+            affectedInputs: [{ input: 1, kind: "compound", position: 0 }],
+        });
+        const clean = kernel.booleanOp(mod.BooleanOp.Common, [a], [disjoint]);
+        expect(clean.alerts).toEqual([]);
+        expect(kernel.getVolume(clean.result)).toBeCloseTo(0, 10);
+        const common = kernel.booleanOp(mod.BooleanOp.Common, [a], [overlapping]);
+        expect(common.alerts).toEqual([]);
+        expect(kernel.getVolume(common.result)).toBeCloseTo(12, 10);
+        expect(warned.alerts).not.toHaveLength(0);
+    });
+
     it("matches fuse, cut and common on two shapes", () => {
         const [a, b] = overlappingCubes();
         const { Fuse, Cut, Common } = mod.BooleanOp;

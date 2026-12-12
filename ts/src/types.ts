@@ -697,6 +697,28 @@ export interface EdgeData {
     edgeCount: number;
 }
 
+/** OCCT message gravity for a report attached to an operation result. */
+export type AlertSeverity = "trace" | "info" | "warning" | "alarm" | "failure";
+
+/** Exact input topology referenced by a report alert. */
+export interface AlertShapeReference {
+    /** Zero-based argument index, followed by tool indices. */
+    input: number;
+    /** Kind of the referenced sub-shape. */
+    kind: Exclude<ShapeType, "shape">;
+    /** Zero-based position among unique input sub-shapes of that kind. */
+    position: number;
+}
+
+/** One OCCT report alert, copied with the operation result. */
+export interface OperationAlert {
+    severity: AlertSeverity;
+    /** OCCT runtime alert class name (not localized text). */
+    code: string;
+    /** Exact source references, if available; no additional handles are allocated. */
+    affectedInputs: AlertShapeReference[];
+}
+
 /**
  * Shape history data from an operation that tracks face and edge evolution.
  * Faces are reported for the input face hashes passed in; to report every face,
@@ -734,6 +756,8 @@ export interface EdgeData {
  * 1 compsolid, 2 solid, 3 shell, 4 face, 5 wire, 6 edge, 7 vertex.
  */
 export interface EvolutionData {
+    /** Alerts from the general Boolean operation, independently of history collection. */
+    alerts: OperationAlert[];
     /** Result shape handle. */
     result: ShapeHandle;
     /** Face hashes from the input that were modified in the result. */

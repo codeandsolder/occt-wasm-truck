@@ -355,6 +355,67 @@ pub enum SurfaceData {
     },
 }
 
+/// Severity of an OCCT operation alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlertSeverity {
+    /// Low-level diagnostic information.
+    Trace,
+    /// Informative message.
+    Info,
+    /// Warning that may affect the operation result.
+    Warning,
+    /// Nonfatal error.
+    Alarm,
+    /// Fatal error.
+    Failure,
+}
+
+/// Topological kind of a shape identified in an alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlertShapeKind {
+    /// Compound.
+    Compound,
+    /// Composite solid.
+    CompSolid,
+    /// Solid.
+    Solid,
+    /// Shell.
+    Shell,
+    /// Face.
+    Face,
+    /// Wire.
+    Wire,
+    /// Edge.
+    Edge,
+    /// Vertex.
+    Vertex,
+}
+
+/// Exact input topology referenced by an operation alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlertShapeReference {
+    /// Zero-based argument index, followed by the tool indices.
+    pub input: u32,
+    /// Shape kind.
+    pub kind: AlertShapeKind,
+    /// Zero-based position in this input's unique sub-shapes of that kind.
+    pub position: u32,
+}
+
+/// A typed alert collected from the actual OCCT operation report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperationAlert {
+    /// OCCT message gravity.
+    pub severity: AlertSeverity,
+    /// OCCT runtime alert class name (not a localized message).
+    pub code: String,
+    /// Exact input topology named by the alert, when identifiable.
+    ///
+    /// An empty list means no source sub-shape could be identified. No additional
+    /// arena handles are allocated for alerts.
+    pub affected_inputs: Vec<AlertShapeReference>,
+}
+
 /// Shape evolution data from operations with history tracking.
 ///
 /// Faces are reported for the input face hashes passed in. Edges are reported
@@ -383,6 +444,8 @@ pub enum SurfaceData {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct EvolutionData {
+    /// Alerts returned by the general Boolean operation, independent of history collection.
+    pub alerts: Vec<OperationAlert>,
     /// The result shape handle ID.
     pub result_id: u32,
     /// Modified face tracking data.

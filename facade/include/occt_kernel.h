@@ -310,6 +310,9 @@ struct BBoxData {
 /// being input 0.
 struct EvolutionData {
     uint32_t resultId = 0;
+    // Per-operation alert records: gravity, type-name length, input-reference
+    // count, type-name bytes, then (operand, kind, position) triples.
+    std::vector<int> alertData;
     std::vector<int> modified;
     std::vector<int> generated;
     std::vector<int> deleted;

@@ -483,6 +483,7 @@ if (simplifyAngularTolerance > 0.0) {
     op->History()->Merge(simplified);
 }
 EvolutionData evo;
+evo.alertData = collectBooleanAlerts(*op, args, tools);
 evo.resultId = store(result);
 if (hashUpperBound > 0) {
     std::unordered_set<int> tracked(inputFaceHashes.begin(), inputFaceHashes.end());
@@ -494,8 +495,10 @@ return evo;",
         includes: &[
             "BRepAlgoAPI_Fuse.hxx", "BRepAlgoAPI_Cut.hxx", "BRepAlgoAPI_Common.hxx",
             "BRepAlgoAPI_BooleanOperation.hxx", "BOPAlgo_GlueEnum.hxx", "BRepTools_History.hxx",
+            "Message_Report.hxx", "Message_Alert.hxx", "Message_Gravity.hxx",
+            "TopoDS_AlertWithShape.hxx", "TopoDS_Iterator.hxx",
             "NCollection_List.hxx", "TopExp_Explorer.hxx", "TopTools_ShapeMapHasher.hxx", "memory",
-            "unordered_set",
+            "set", "unordered_set",
         ],
         category: "booleans",
         return_type: ReturnType::EvolutionData,

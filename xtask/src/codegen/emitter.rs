@@ -884,6 +884,7 @@ const DATA_REGISTRATIONS: &[DataRegistration] = &[
         kind: DataKind::Class,
         members: &[
             ("resultId", MemberKind::Property),
+            ("alertData", MemberKind::Property),
             ("modified", MemberKind::Property),
             ("generated", MemberKind::Property),
             ("deleted", MemberKind::Property),
