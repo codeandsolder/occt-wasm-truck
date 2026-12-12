@@ -14,7 +14,7 @@ permissions:
   contents: write
   pull-requests: write
 
-# Never cancel an in-flight release: a half-run publish must finish.
+# ci-workflow-supersession: preserve-push; independent tagged release publication must finish atomically
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
