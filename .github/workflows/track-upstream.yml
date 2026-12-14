@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   sync:
-    uses: codeandsolder/ci-workflows/.github/workflows/upstream-tracking.yml@075b7e65e7de6dd24c685af1479f809ec579253b # v0.0.335
+    uses: codeandsolder/ci-workflows/.github/workflows/upstream-tracking.yml@366daa3cd9126c4c532ad4e43ac52eb538a96b69 # v0.0.413
     with:
       upstream-repository: andymai/occt-wasm
       upstream-branch: main
