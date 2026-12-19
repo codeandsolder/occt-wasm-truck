@@ -59,7 +59,7 @@ jobs:
 
   codegen:
     name: Generated-code consistency
-    uses: codeandsolder/ci-workflows/.github/workflows/rust-sccache.yml@4350560ea8ef6ebdb7f0230178e44563e12838be # main
+    uses: codeandsolder/ci-workflows/.github/workflows/rust-sccache.yml@40ece87f7a2c127f4842e1cacb83447424e640f0 # main
     with:
       rust-components: rustfmt
       command: |
