@@ -3,13 +3,8 @@
     "attempt": 1,
     "id": 52526949236
   },
-  "lastAttempt": 1798549590125,
+  "lastAttempt": 1798549606470,
   "observations": [
-    {
-      "firstObserved": 1797382020241,
-      "releaseTag": "crate-v8.7.0",
-      "sha": "caca84b7dceadc144ef0a79fdaa92125f945973f"
-    },
     {
       "firstObserved": 1798283865933,
       "releaseTag": "crate-v8.8.0",
@@ -19,6 +14,11 @@
       "firstObserved": 1798465389265,
       "releaseTag": "crate-v8.9.0",
       "sha": "4f4f5ed0483111cf0ce586eaffa41664bd3e04df"
+    },
+    {
+      "firstObserved": 1798549606470,
+      "releaseTag": "crate-v8.10.0",
+      "sha": "f4dc7d1da649c377ff7d8c45c366708749b5275d"
     }
   ],
   "source": "andymai/occt-wasm:main:releases:crate-v"
